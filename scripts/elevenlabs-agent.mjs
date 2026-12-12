@@ -449,7 +449,7 @@ function testPayload(t) {
     simulation_scenario: t.scenario,
     success_conditions: t.conditions,
     simulation_max_turns: t.maxTurns,
-    tool_mock_config: { mocking_strategy: 'all', fallback_strategy: 'default' },
+    tool_mock_config: { mocking_strategy: 'all', fallback_strategy: 'raise_error' },
   };
 }
 

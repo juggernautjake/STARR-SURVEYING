@@ -91,6 +91,7 @@ const INTENTIONALLY_PUBLIC = new Map([
   ['app/api/twilio/receptionist/machine/route.ts', 'Twilio <Record>/<Gather> actions for the answering machine — signature-verified; fixed words, no model'],
   ['app/api/twilio/receptionist/test-entry/route.ts', 'Twilio voice webhook for test calls placed by admins — signature-verified; the row is flagged is_test'],
   ['app/api/twilio/receptionist/relay-ended/route.ts', 'Twilio <Connect> action — signature-verified; wraps up a ConversationRelay call or falls back to <Gather>'],
+  ['app/api/twilio/sms-status/route.ts', 'Twilio message status callback — signature-verified; records delivery of customer texts'],
   ['app/api/elevenlabs/tools/text-link/route.ts', 'ElevenLabs server tool for Ellie — POST needs the tools token (sha256 of TWILIO_AUTH_TOKEN, constant-time compare) and only texts the form link to one caller; GET is a no-data health check'],
   ['app/api/twilio/receptionist/relay-turn/route.ts', 'app-to-app: called by worker/relay with the shared RECEPTIONIST_RELAY_SECRET (constant-time compare); streams the brain\x27s reply'],
   ['app/api/twilio/sms/route.ts', 'Twilio inbound SMS webhook — signature-verified; forwards to owners'],

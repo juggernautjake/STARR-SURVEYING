@@ -15,6 +15,9 @@ import { validTwilioSignature, publicUrlOf, twilioParams } from '@/lib/twilio/si
 import { getCallBySid, updateCall } from '@/lib/receptionist/calls';
 import { notifyOwners } from '@/lib/receptionist/notify';
 import { settleCall } from '@/lib/receptionist/screening';
+import { readPhoneOptions } from '@/lib/receptionist/phone-options';
+import { missedCallTextAllowed } from '@/lib/sms/missed-call';
+import { sendCustomerText } from '@/lib/sms/customer-texts';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +46,19 @@ export async function POST(request: Request): Promise<Response> {
   if (closed && !closed.is_test) await settleCall(supabaseAdmin, closed);
   if (unhandled && !call.notified_at && !call.is_test) {
     await notifyOwners({ from: call.from_number, facts: {}, summary: `Hung up after ${duration ?? '?'} seconds, before anyone answered.`, callId: call.id, answeredBy: 'none', call: closed ?? call });
+  }
+  // ── THE MISSED-CALL TEXT (2026-12-12) ──────────────────────────────────────────────────────────
+  // Here, not in after-dial: this is the one place every unanswered call ends — hung up during the
+  // hold notice OR while Hank's phone rang — so nobody is missed and nobody is texted twice. The
+  // per-call guard is lib/sms/missed-call.ts; the per-person rules (STOP, once a month, quiet hours)
+  // are lib/sms/customer-texts.ts.
+  if (unhandled) {
+    const options = await readPhoneOptions(supabaseAdmin);
+    // Re-read: settleCall may have just judged it a robocall or spam.
+    const fresh = (await getCallBySid(supabaseAdmin, callSid)) ?? closed ?? call;
+    if (options.hangupTextBack && missedCallTextAllowed({ ...fresh, duration_seconds: duration ?? null })) {
+      await sendCustomerText(supabaseAdmin, { phone: call.from_number, kind: 'missed-call', body: options.hangupTextBackWording, dedupeKey: `missed-call:${callSid}` });
+    }
   }
   return new Response(null, { status: 204 });
 }

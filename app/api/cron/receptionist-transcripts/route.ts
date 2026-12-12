@@ -23,6 +23,7 @@ import { importAgentConversations } from '@/lib/receptionist/import-conversation
 import { mailUnnotifiedCalls } from '@/lib/receptionist/notify';
 import { settleUnsettled } from '@/lib/receptionist/screening';
 import { autoLeadCalls } from '@/lib/receptionist/call-lead';
+import { flushQueuedTexts } from '@/lib/sms/customer-texts';
 import { supabaseAdmin } from '@/lib/supabase';
 
 /** A quarter-hour of conversations is a handful; 30 is headroom, not a target. */
@@ -65,5 +66,8 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
   const leads = await autoLeadCalls(supabaseAdmin);
   if (leads.errors.length) console.error('[cron/receptionist-transcripts] auto-lead errors', leads.errors);
 
-  return NextResponse.json({ configured, ...result, settled, sweep, leads });
+  // Customer texts held overnight go out from 8 AM, every rule re-checked (lib/sms/customer-texts.ts).
+  const texts = await flushQueuedTexts(supabaseAdmin).catch(() => null);
+
+  return NextResponse.json({ configured, ...result, settled, sweep, leads, texts });
 }, { routeName: 'cron/receptionist-transcripts' });

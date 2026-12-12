@@ -161,11 +161,11 @@ describe('the routes are wired', () => {
     expect(entry).toContain('sendRingText');
     expect(entry).toContain('isBusy(options)');
   });
-  it('after-dial says the bridge line, handles a refused dial, and can text back', () => {
+  it('after-dial says the bridge line and handles a refused dial; the status route sends the missed-call text', () => {
     const ad = read('app/api/twilio/receptionist/after-dial/route.ts');
     expect(ad).toContain('BRIDGE_LINE');
     expect(ad).toContain('handleOwnerDialFailure');
-    expect(ad).toContain('sendHangupTextBack');
+    expect(read('app/api/twilio/status/route.ts')).toContain('missedCallTextAllowed');
     expect(read('app/api/twilio/receptionist/agent-ended/route.ts')).toContain('maybeAlertAgentOutage');
   });
   it('the sweep makes leads and the morning list is scheduled', () => {

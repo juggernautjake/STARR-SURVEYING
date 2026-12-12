@@ -28,7 +28,7 @@ export interface PhoneOptions {
   bridgeLine: boolean;
   /** The 7 AM "still to call back" text. */
   morningList: boolean;
-  /** Text a caller who hung up while holding. Approved and switched on by Jacob (VP) for Hank, 2026-12-12. */
+  /** Text a caller who hung up before anyone answered. Approved and switched on by Jacob (VP), 2026-12-12. */
   hangupTextBack: boolean;
   hangupTextBackWording: string;
   /** Hank's busy switch: until this time every call goes straight to Ellie. ISO string or null. */
@@ -45,9 +45,9 @@ export const DEFAULT_PHONE_OPTIONS: PhoneOptions = {
   ringText: true,
   bridgeLine: true,
   morningList: true,
-  // Wording approved 2026-12-12; switched on together with the texting rules (opt-out, once per
-  // number, quiet hours, misdials) in lib/receptionist/text-rules.ts.
-  hangupTextBack: false,
+  // Wording approved by Jacob (VP) 2026-12-12. Sent under the texting rules: STOP honoured, once per
+  // number per 30 days, never 8 PM-8 AM, never to a misdial or robocall (lib/sms/*).
+  hangupTextBack: true,
   hangupTextBackWording: DEFAULT_HANGUP_TEXT,
   busyUntil: null,
   busyNote: null,

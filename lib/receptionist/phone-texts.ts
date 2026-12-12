@@ -81,15 +81,8 @@ export function textableCaller(from: string, env: Record<string, string | undefi
   return !ours.includes(d);
 }
 
-export async function sendHangupTextBack(from: string, wording: string): Promise<boolean> {
-  try {
-    if (!textableCaller(from)) return false;
-    return await sendSMSViaTwilio({ to: from, body: wording.slice(0, 320) });
-  } catch (err) {
-    console.error('[phone-texts] hang-up text-back failed:', err);
-    return false;
-  }
-}
+// The missed-call text moved to lib/sms (customer-texts.ts rules, missed-call.ts guard), sent from
+// app/api/twilio/status so every unanswered call is covered exactly once.
 
 // ── Alerts about the line itself, at most one per kind per few hours ───────────────────────────
 
@@ -147,7 +140,10 @@ const CODE_MEANING: Record<string, string> = {
 
 export async function checkSmsDelivery(client: Client, env: Record<string, string | undefined> = process.env, now = new Date()): Promise<DeliverySummary | null> {
   const sid = env.TWILIO_ACCOUNT_SID, token = env.TWILIO_AUTH_TOKEN;
-  if (!sid || !token) return null;
+  if (!sid || !token) {
+    if (process.env.NODE_ENV === 'production') console.error('[phone-texts] delivery check NOT run — missing TWILIO_ACCOUNT_SID or TWILIO_AUTH_TOKEN');
+    return null;
+  }
   try {
     const after = new Date(now.getTime() - 24 * 3600_000).toISOString().slice(0, 10);
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json?PageSize=100&DateSent%3E=${after}`, {

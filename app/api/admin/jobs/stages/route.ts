@@ -5,6 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { withErrorHandler, fireAndForget } from '@/lib/apiErrorHandler';
 import { notifyJobStageUpdate } from '@/lib/notifications';
 import { resolveStageRecipients, isStageTransition } from '@/lib/notifications/job-stage';
+import { jobStageTexts } from '@/lib/sms/job-updates';
+import { defer } from '@/lib/server/defer';
 
 const STAGE_ORDER = ['quote', 'research', 'fieldwork', 'drawing', 'legal', 'delivery', 'completed'];
 const STAGE_DATE_MAP: Record<string, string> = {
@@ -121,6 +123,8 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
         );
       }
     } catch { /* ignore notification failures */ }
+    // The customer's progress text (only if they asked for updates; see lib/sms/job-updates.ts).
+    defer(jobStageTexts(supabaseAdmin, job_id, to_stage), 'job stage text');
   }
 
   return NextResponse.json({ success: true, from_stage: job.stage, to_stage });

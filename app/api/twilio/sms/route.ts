@@ -16,6 +16,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { ownerPhone } from '@/lib/receptionist/brain';
 import { centralClock, isBusy, parseBusyCommand, readPhoneOptions, writePhoneOptions } from '@/lib/receptionist/phone-options';
 import { markDone, parseDone, sendCallbackList } from '@/lib/receptionist/callback-list';
+import { handleInboundText } from '@/lib/sms/customer-texts';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,9 +34,20 @@ export async function POST(request: Request): Promise<Response> {
     return twimlResponse(reply ? twiml(message(reply)) : twiml());
   }
   if (body && !owners.includes(from)) {
-    const forward = `Text from ${from}: ${body.slice(0, 1200)}`;
-    await Promise.all(owners.map((to) => sendSMSViaTwilio({ to, body: forward }).catch((err) => console.error('[twilio/sms] forward failed:', err))));
-    return twimlResponse(twiml(message(`Thanks for texting ${BUSINESS_NAME}. We got your message and will reply during business hours. Reply STOP to opt out.`)));
+    // 2026-12-12: STOP / START / HELP are recorded and left to Twilio's own reply; YES / NO answer
+    // the job-updates offer; anything else reaches Hank, with ONE acknowledgement per 12 hours
+    // (it used to answer every message, a STOP included). See lib/sms/customer-texts.ts.
+    const outcome = await handleInboundText(supabaseAdmin, from, body).catch((err) => {
+      console.error('[twilio/sms] inbound handling failed:', err);
+      return { reply: null, forward: true, kind: 'other' as const };
+    });
+    if (outcome.forward) {
+      const forward = `Text from ${from} to ${BUSINESS_NAME}: ${body.slice(0, 1200)}`;
+      await Promise.all(owners.map((to) => sendSMSViaTwilio({ to, body: forward }).catch((err) => console.error('[twilio/sms] forward failed:', err))));
+      const { emailOffice } = await import('@/lib/receptionist/notify');
+      await emailOffice(`Text from ${from}`, `${from} texted the ${BUSINESS_NAME} line:\n\n${body.slice(0, 1600)}`).catch(() => false);
+    }
+    return twimlResponse(outcome.reply ? twiml(message(outcome.reply)) : twiml());
   }
   return twimlResponse(twiml());
 }

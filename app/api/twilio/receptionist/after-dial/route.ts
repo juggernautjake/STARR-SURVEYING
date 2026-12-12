@@ -24,7 +24,7 @@ import { machineStart } from '@/lib/receptionist/answering-machine';
 import { elevenLabsDial, elevenLabsSipAuth, elevenLabsSipUri } from '@/lib/receptionist/elevenlabs';
 import { callerIsGone, recordOutcome } from '@/lib/receptionist/call-outcome';
 import { BRIDGE_LINE, BRIDGE_LINE_BUSY, readPhoneOptions } from '@/lib/receptionist/phone-options';
-import { handleOwnerDialFailure, sendHangupTextBack } from '@/lib/receptionist/phone-texts';
+import { handleOwnerDialFailure } from '@/lib/receptionist/phone-texts';
 import { defer } from '@/lib/server/defer';
 
 export const dynamic = 'force-dynamic';
@@ -67,9 +67,8 @@ export async function POST(request: Request): Promise<Response> {
 
   if (callerIsGone(params)) {
     await recordOutcome(supabaseAdmin, callSid, 'hung-up-while-holding', { dialStatus: params.DialCallStatus ?? null, callStatus: params.CallStatus ?? null });
-    // 2026-12-12: these callers left no name and no message, so nobody could call them back. With
-    // Hank's OK on the wording (`hangupTextBack`, off by default) they get one text from the line.
-    if (options.hangupTextBack && from && !existing?.is_test) defer(sendHangupTextBack(from, options.hangupTextBackWording), 'hang-up text-back');
+    // The missed-call text for these callers is sent by app/api/twilio/status, which closes every
+    // unanswered call (this one included) — one place, so nobody is texted twice.
     return twimlResponse(twiml(hangup()));
   }
 
