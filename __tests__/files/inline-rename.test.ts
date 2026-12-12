@@ -104,14 +104,14 @@ describe('one rename, not one per surface', () => {
 describe('a point can be renamed after it has been named', () => {
   it('the panel heading is the edit, not just a label', () => {
     const page = read('app/admin/map/page.tsx');
-    expect(page, 'the heading itself is the edit').toContain("patchPoint(selected.id, { title: next }, 'Point renamed.')");
+    expect(page, 'the heading itself is the edit').toContain("saveName(selected.id, next, {}, 'Point renamed.')");
     // The ordinal in "3. Fence corner" belongs to the map's numbering, so only the title is edited.
     expect(page, 'the bare title, not the numbered label').toContain('name={selected.title}');
   });
 
   it('the draft follows the selection, so an edit is never wiped by a reload', () => {
     const page = read('app/admin/map/page.tsx');
-    expect(page).toContain('setDraft(p ? { title: p.title, notes: p.notes ?? ');
+    expect(page).toContain('setDraft((d) => refreshPointDraft(d, base, server));');
   });
 
   it('a failed rename is not reported as success', () => {
