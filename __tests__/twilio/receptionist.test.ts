@@ -236,8 +236,11 @@ describe('entry route', () => {
     expect(holdNotice()).toContain(RECORDING_NOTICE);
     expect(xml.indexOf(esc(holdNotice()))).toBeGreaterThan(0);
     expect(xml.indexOf(esc(holdNotice()))).toBeLessThan(xml.indexOf('<Dial'));
-    expect(xml).toMatch(/<Dial timeout="15" action="\/api\/twilio\/receptionist\/after-dial" method="POST" callerId="\+18335550000" record="record-from-answer-dual" recordingStatusCallback="\/api\/twilio\/recording"[^>]*>/);
-    expect(xml).toContain('<Number url="/api/twilio/receptionist/screen?parent=CA1" method="POST">+19365550001</Number>');
+    // 2026-12-12: Hank's phone shows the CALLER's number (no callerId on the Dial; Twilio passes the
+    // inbound caller ID through), and after-dial is told so it can fall back if a carrier refuses it.
+    expect(xml).toMatch(/<Dial timeout="15" action="\/api\/twilio\/receptionist\/after-dial\?cid=caller" method="POST" record="record-from-answer-dual" recordingStatusCallback="\/api\/twilio\/recording"[^>]*>/);
+    expect(xml).not.toContain('callerId=');
+    expect(xml).toContain('<Number url="/api/twilio/receptionist/screen?parent=CA1&amp;from=%2B12545550100" method="POST">+19365550001</Number>');
     expect(xml).not.toContain('<Gather input="speech"');
   });
   it('the whisper names the business but no number, hangs up the leg if no key is pressed, and a key marks the parent call accepted', async () => {

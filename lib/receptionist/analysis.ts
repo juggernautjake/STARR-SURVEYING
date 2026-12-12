@@ -20,9 +20,10 @@ const SYSTEM = `You analyze phone calls to ${BUSINESS_NAME}, a licensed land sur
   "action_items": ["concrete next steps for the owners, each starting with a verb"],
   "follow_up": "who should call back and by when, in plain words",
   "suggested_project": { "name": "short project name like 'Boundary survey - 123 Main St, Belton'", "service": "...", "address": "...", "notes": "..." } or null if this is not survey work,
-  "questions_asked": ["questions the caller asked that the owners should be ready to answer"]
+  "questions_asked": ["questions the caller asked that the owners should be ready to answer"],
+  "receptionist_review": null or, ONLY when the receptionist (the AI, not Hank) spoke on this call, { "score": 1-5 (5 = a good front-desk call), "went_well": "one short phrase" or null, "should_have": ["each thing the receptionist should have done differently, as one concrete instruction, e.g. 'offer to text a link after the second failed email attempt'"] (empty when nothing) }
 }
-Be specific and honest. If the transcript is thin, say so in the summary rather than inventing detail. "contact" holds only what the caller actually said on this call (a voicemail is often the only place a name and number appear; listen for them, and for spelled-out names, numbers said digit by digit, and emails said with "at" and "dot"); when a number is said in pieces, join the digits; never copy the caller ID into "phone" unless they read it out; leave every unknown field null. Urgency is high only when the caller said so or a deadline (closing, construction start, court date) is near. When urgency is high there should almost always be a "deadline" too: a high-urgency call whose date nobody captured is the one the owner most needs to see, so say what you have even if it is vague ("closing sometime next week").`;
+Be specific and honest. If the transcript is thin, say so in the summary rather than inventing detail. "contact" holds only what the caller actually said on this call (a voicemail is often the only place a name and number appear; listen for them, and for spelled-out names, numbers said digit by digit, and emails said with "at" and "dot"); when a number is said in pieces, join the digits; judge the receptionist strictly but fairly — re-asking something already answered, missing a deadline, giving a price, sounding robotic, or letting a frustrated caller go without a callback are the failures that matter; never copy the caller ID into "phone" unless they read it out; leave every unknown field null. Urgency is high only when the caller said so or a deadline (closing, construction start, court date) is near. When urgency is high there should almost always be a "deadline" too: a high-urgency call whose date nobody captured is the one the owner most needs to see, so say what you have even if it is vague ("closing sometime next week").`;
 
 export function transcriptText(turns: CallTurn[] | null | undefined, voicemail?: string | null): string {
   const lines = (turns ?? []).map((t) => `${t.role === 'caller' ? 'Caller' : t.role === 'owner' ? 'Hank' : 'Receptionist'}: ${t.text}`);
@@ -50,10 +51,21 @@ export function parseAnalysis(text: string): CallAnalysis | null {
       suggested_project: j.suggested_project && typeof j.suggested_project === 'object' && typeof (j.suggested_project as { name?: unknown }).name === 'string' ? (j.suggested_project as CallAnalysis['suggested_project']) : null,
       questions_asked: Array.isArray(j.questions_asked) ? j.questions_asked.filter((x): x is string => typeof x === 'string').slice(0, 8) : [],
       contact: parseContact(j.contact),
+      receptionist_review: parseReview((j as { receptionist_review?: unknown }).receptionist_review),
     };
   } catch {
     return null;
   }
+}
+
+/** The receptionist's report card for one call (2026-12-12): the raw material for teaching Ellie. */
+function parseReview(v: unknown): CallAnalysis['receptionist_review'] {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const score = Math.round(Number(o.score));
+  if (!(score >= 1 && score <= 5)) return null;
+  const should = Array.isArray(o.should_have) ? o.should_have.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 240)).slice(0, 6) : [];
+  return { score, went_well: typeof o.went_well === 'string' && o.went_well.trim() ? o.went_well.trim().slice(0, 160) : null, should_have: should };
 }
 
 function parseContact(v: unknown): CallContact | null {

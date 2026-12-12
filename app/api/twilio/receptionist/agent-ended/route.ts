@@ -46,6 +46,7 @@ import { defer } from '@/lib/server/defer';
 import { agentEndedEarly, callerIsGone, recordOutcome, AGENT_EARLY_END_SECONDS } from '@/lib/receptionist/call-outcome';
 import { startCallRecording, twilioConfigured } from '@/lib/twilio/rest';
 import { notifyOwners } from '@/lib/receptionist/notify';
+import { maybeAlertAgentOutage } from '@/lib/receptionist/phone-texts';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,6 +90,9 @@ export async function POST(request: Request): Promise<Response> {
   if (!connected || endedEarly) {
     console.error('[agent-ended] the agent leg failed; falling back to the voicemail message:', { status, seconds, sip: params.DialSipResponseCode ?? null });
     await recordOutcome(supabaseAdmin, callSid, connected ? 'agent-ended-early' : 'agent-no-connect', detail);
+    // 2026-12-12: on Oct 9 this branch ran for nine callers in a row and nobody knew. Two in an hour
+    // now texts Jacob (once, then quiet for three hours). Test calls are excluded by the count.
+    defer(maybeAlertAgentOutage(supabaseAdmin), 'agent outage alert');
     const live = await readLiveVersion(supabaseAdmin);
     // The agent leg's own recording (if any) is only seconds long. Record the voicemail leg too, so
     // the message is on the call page; the recording route keeps whichever is longer.

@@ -15,7 +15,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { validTwilioSignature, publicUrlOf, twilioParams } from '@/lib/twilio/signature';
-import { hangup, twiml, twimlResponse } from '@/lib/twilio/twiml';
+import { hangup, say, twiml, twimlResponse } from '@/lib/twilio/twiml';
 import { getCallBySid, updateCall } from '@/lib/receptionist/calls';
 import { notifyOwners } from '@/lib/receptionist/notify';
 import { startCallRecording, twilioConfigured } from '@/lib/twilio/rest';
@@ -23,6 +23,9 @@ import { readLiveVersion } from '@/lib/receptionist/version-server';
 import { machineStart } from '@/lib/receptionist/answering-machine';
 import { elevenLabsDial, elevenLabsSipAuth, elevenLabsSipUri } from '@/lib/receptionist/elevenlabs';
 import { callerIsGone, recordOutcome } from '@/lib/receptionist/call-outcome';
+import { BRIDGE_LINE, BRIDGE_LINE_BUSY, readPhoneOptions } from '@/lib/receptionist/phone-options';
+import { handleOwnerDialFailure, sendHangupTextBack } from '@/lib/receptionist/phone-texts';
+import { defer } from '@/lib/server/defer';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,9 +61,25 @@ export async function POST(request: Request): Promise<Response> {
   // The row is left alone: `answered_by` stays empty, so the status callback (which fires once the
   // call is over, before or after this) closes it as missed and tells the owners, exactly as it does
   // for a caller who hangs up during the hold notice.
+  const options = await readPhoneOptions(supabaseAdmin);
+  const query = new URL(url).searchParams;
+  const busy = query.get('busy') === '1';
+
   if (callerIsGone(params)) {
     await recordOutcome(supabaseAdmin, callSid, 'hung-up-while-holding', { dialStatus: params.DialCallStatus ?? null, callStatus: params.CallStatus ?? null });
+    // 2026-12-12: these callers left no name and no message, so nobody could call them back. With
+    // Hank's OK on the wording (`hangupTextBack`, off by default) they get one text from the line.
+    if (options.hangupTextBack && from && !existing?.is_test) defer(sendHangupTextBack(from, options.hangupTextBackWording), 'hang-up text-back');
     return twimlResponse(twiml(hangup()));
+  }
+
+  // ── TWILIO REFUSED TO RING HANK (2026-12-12) ────────────────────────────────────────────────
+  // `cid=caller` marks a dial that carried the caller's own number as caller ID. A `failed` status
+  // there most likely means the carrier or Twilio would not allow it: switch it off so the NEXT call
+  // rings him normally, and tell Jacob. This caller still goes to Ellie below, as before.
+  if (query.get('cid') === 'caller' && (params.DialCallStatus ?? '').toLowerCase() === 'failed') {
+    await recordOutcome(supabaseAdmin, callSid, 'owner-dial-failed', { dialStatus: 'failed', errorCode: params.ErrorCode ?? null, sipResponseCode: params.DialSipResponseCode ?? null });
+    defer(handleOwnerDialFailure(supabaseAdmin, `dial failed${params.ErrorCode ? `, error ${params.ErrorCode}` : ''}`), 'caller-id fallback');
   }
 
   const base = url.replace(/\/api\/twilio\/.*$/, '');
@@ -83,7 +102,12 @@ export async function POST(request: Request): Promise<Response> {
   // so a caller is never dropped, and so does this one if the SIP URI is missing from the deployment.
   if (live.version === 'elevenlabs' && sip) {
     await updateCall(supabaseAdmin, callSid, { status: 'in-progress', answered_by: 'ai' });
-    return twimlResponse(twiml(elevenLabsDial(sip, {
+    // ── THE BRIDGE LINE (2026-12-12 call review) ────────────────────────────────────────────
+    // 7 of the 10 callers who hung up while holding left 20-25 seconds in: the moment the ringing
+    // stops and, before this, nothing was said while the agent's line connected. One sentence tells
+    // them a person-like answer is coming and why Hank didn't pick up.
+    const bridge = options.bridgeLine ? say(busy ? BRIDGE_LINE_BUSY : BRIDGE_LINE) : '';
+    return twimlResponse(twiml(bridge, elevenLabsDial(sip, {
       callerId: from,
       action: '/api/twilio/receptionist/agent-ended',
       recordingCallback: `${base}/api/twilio/recording`,

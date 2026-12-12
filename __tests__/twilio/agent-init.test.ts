@@ -119,10 +119,10 @@ describe('the agent knows what time it is', () => {
     expect(at('2026-09-19T18:00:00Z'), 'Saturday 1 p.m. Central').toMatch(/CLOSED right now/);
     expect(at('2026-09-19T18:00:00Z')).toMatch(/Monday morning/);
   });
-  it('never promises a time, and always names the day and the clock', () => {
+  it('never promises a time, and always names the day, the date with the year, and the clock', () => {
     for (const iso of ['2026-09-16T15:30:00Z', '2026-09-16T03:00:00Z', '2026-09-20T20:00:00Z']) {
       expect(at(iso)).toMatch(/Never promise a time/);
-      expect(at(iso)).toMatch(/It is (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), \d{1,2}:\d{2} (a|p)\.m\. Central\./);
+      expect(at(iso)).toMatch(/It is (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), [A-Z][a-z]+ \d{1,2}, 2026, \d{1,2}:\d{2} (a|p)\.m\. Central\./);
     }
   });
   it('closed hours tell the caller an urgent message still gets marked urgent', () => {
@@ -159,7 +159,7 @@ describe('who may ask, and what a misconfiguration costs', () => {
     // and the payload is the shape ElevenLabs reads
     const payload = initPayload(INIT_PLACEHOLDERS);
     expect(payload.type).toBe('conversation_initiation_client_data');
-    expect(Object.keys(payload.dynamic_variables).sort()).toEqual(['caller_history', 'caller_number', 'office_status']);
+    expect(Object.keys(payload.dynamic_variables).sort()).toEqual(['caller_e164', 'caller_history', 'caller_number', 'office_status']);
   });
 });
 
@@ -168,7 +168,10 @@ describe('the prompt and the webhook agree about the variable names', () => {
     const { agentPrompt } = await import('@/lib/receptionist/agent-prompt');
     const used = [...agentPrompt().matchAll(/\{\{([a-z_]+)\}\}/g)].map((m) => m[1]).sort();
     expect(used.length, 'the prompt actually uses them').toBeGreaterThan(0);
-    expect([...new Set(used)]).toEqual(Object.keys(INIT_PLACEHOLDERS).sort());
+    // caller_e164 is the one variable the PROMPT does not read: it fills the text_caller_link tool's
+    // body (scripts/elevenlabs-agent.mjs), so the model never has to repeat ten digits.
+    expect([...new Set(used)]).toEqual(Object.keys(INIT_PLACEHOLDERS).filter((k) => k !== 'caller_e164').sort());
+    expect(read('scripts/elevenlabs-agent.mjs')).toContain("dynamic_variable: 'caller_e164'");
   });
   it('the agent is configured with both the webhook and the fallback placeholders', () => {
     const script = read('scripts/elevenlabs-agent.mjs');

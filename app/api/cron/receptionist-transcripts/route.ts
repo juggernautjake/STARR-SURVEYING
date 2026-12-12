@@ -22,6 +22,7 @@ import { agentsConfigured } from '@/lib/receptionist/elevenlabs-agents';
 import { importAgentConversations } from '@/lib/receptionist/import-conversations';
 import { mailUnnotifiedCalls } from '@/lib/receptionist/notify';
 import { settleUnsettled } from '@/lib/receptionist/screening';
+import { autoLeadCalls } from '@/lib/receptionist/call-lead';
 import { supabaseAdmin } from '@/lib/supabase';
 
 /** A quarter-hour of conversations is a handful; 30 is headroom, not a target. */
@@ -59,5 +60,10 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
   const settled = await settleUnsettled(supabaseAdmin);
   const sweep = await mailUnnotifiedCalls();
 
-  return NextResponse.json({ configured, ...result, settled, sweep });
+  // 2026-12-12: every customer call with a job becomes a lead (lib/receptionist/call-lead.ts). Last,
+  // so the analysis written by this tick's imports is already on the rows.
+  const leads = await autoLeadCalls(supabaseAdmin);
+  if (leads.errors.length) console.error('[cron/receptionist-transcripts] auto-lead errors', leads.errors);
+
+  return NextResponse.json({ configured, ...result, settled, sweep, leads });
 }, { routeName: 'cron/receptionist-transcripts' });

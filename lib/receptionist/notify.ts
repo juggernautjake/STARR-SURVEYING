@@ -492,7 +492,7 @@ export async function mailUnnotifiedCalls(
  * deliberately did not set. In production a missing key is a misconfiguration, and the log names
  * the variable so whoever reads it knows what to set rather than only that something broke.
  */
-async function emailOffice(subject: string, text: string): Promise<boolean> {
+export async function emailOffice(subject: string, text: string): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key || key === 'your_resend_api_key') {
     if (process.env.NODE_ENV === 'production') {

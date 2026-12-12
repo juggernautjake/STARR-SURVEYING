@@ -134,6 +134,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/callback-list",
+      "schedule": "0 13 * * 1-6"
+    },
+    {
       "path": "/api/cron/field-sync",
       "schedule": "*/5 * * * *"
     },

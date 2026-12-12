@@ -70,7 +70,11 @@ export type CallOutcomeKind =
   /** A real agent conversation that ended normally. */
   | 'agent-completed'
   /** The caller hung up while the agent's line was still ringing. */
-  | 'hung-up-before-agent';
+  | 'hung-up-before-agent'
+  /** Twilio refused to ring Hank (e.g. it would not show the caller's own number). Ellie took it. */
+  | 'owner-dial-failed'
+  /** Hank's busy switch was on, so his phone was not rung and Ellie took it. */
+  | 'owner-busy';
 
 export interface OutcomeDetail {
   dialStatus?: string | null;
