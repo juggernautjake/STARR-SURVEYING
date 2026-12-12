@@ -3941,3 +3941,38 @@ svg.pmap__shapes--inert * { pointer-events: none; }
   box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.35), 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .gmap__jobdot--open:hover { transform: scale(1.15); }
+
+/* ── A NAME ANOTHER POINT ON THIS JOB ALREADY HAS ─────────────────────────────────────────────
+ * Owner, 2026-12-12: allowed, but only after saying so. Same job only: other jobs' "Building 7"
+ * never count. */
+.gmap__clash {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--theme-warning-fg, #92400E);
+  border-radius: 8px;
+  background: var(--theme-warning-bg, #FEF3C7);
+  color: var(--theme-warning-fg, #92400E);
+  font-size: 0.78rem;
+}
+.gmap__clash p { margin: 0; }
+
+/* ── THE POINT YOU ARE ON TURNS A DIFFERENT COLOUR (owner, 2026-12-12) ────────────────────────
+ * "whatever point or path we are hovering over, it actually changes to a full different color.
+ * Like blue might change to yellow." The pin under the pointer (or whose path is under it) and the
+ * open point both turn --map-highlight; their walked paths, areas and cones do the same in page.tsx
+ * (MAP_HIGHLIGHT). Yellow reads against satellite imagery and against every type colour. */
+.gmap__canvas { --map-highlight: #FACC15; }
+.gmap__pin.gmap__pin--hot,
+.gmap__pin.gmap__pin--on,
+.gmap__marker--hot .gmap__pin {
+  background: var(--map-highlight, #FACC15);
+  border-color: #111827;
+}
+.gmap__pin--hot ~ .gmap__pin-label,
+.gmap__pin--on ~ .gmap__pin-label,
+.gmap__marker--hot .gmap__pin-label {
+  background: var(--map-highlight, #FACC15);
+  color: #111827;
+}

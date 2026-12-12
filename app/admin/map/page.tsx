@@ -44,7 +44,7 @@ import { usePageTitle } from '@/lib/admin/page-title';
 import SharedFileViewer from '@/app/admin/components/files/FileViewer';
 import InlineRename from '@/app/admin/components/files/InlineRename';
 import {
-  POINT_STATUSES, POINT_TYPES, mediaSummary, pointLabel, pointType, sortMedia,
+  POINT_STATUSES, POINT_TYPES, mediaSummary, pointLabel, pointType, refreshPointDraft, sameNameOnJob, sortMedia,
   layerOf, hiddenLayerIds, pointsPerLayer, nextLayerName, pointColour, LAYER_COLOURS,
   type MapLayer, type MapPoint, type MediaKind, type PointMedia, type PointStatus, type PointTypeId,
   type PropertyMap,
@@ -160,6 +160,15 @@ function swatch(type: PointTypeId): string {
   return v || '#1D3095';
 }
 
+/** The colour a hovered or open point and its path turn (owner, 2026-12-12: "blue might change to
+ *  yellow"). Kept in step with `--map-highlight` in PropertyMap.css. */
+const MAP_HIGHLIGHT = '#FACC15';
+
+/** What a pin's label says: the name, plus the job number when several jobs share the map. */
+function pinText(p: { title: string; jobNumber: string | null }, inOneJob: boolean): string {
+  return inOneJob || !p.jobNumber ? p.title : p.title + ' \u00b7 ' + p.jobNumber;
+}
+
 export default function GlobalPropertyMapPage() {
   usePageTitle('Property map');
   const params = useSearchParams();
@@ -266,6 +275,14 @@ export default function GlobalPropertyMapPage() {
   const points = useMemo(() => payload?.points ?? [], [payload]);
   const layers = useMemo(() => payload?.layers ?? [], [payload]);
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
+  /** A name typed in the panel but not saved yet. Sent along with a type, status or layer change so
+   *  that change cannot land on top of it with the old name. */
+  const pendingName = (): { title?: string } => {
+    const next = draft?.title.trim();
+    // A name another point on this job already has waits for its own confirmation instead.
+    if (!selected || !next || next === selected.title || sameNameOnJob(points, selected.id, next).length) return {};
+    return { title: next };
+  };
 
   // ── loading ───────────────────────────────────────────────────────────────────────────────────
   const loadJobMap = useCallback(async (jobId: string) => {
@@ -563,6 +580,25 @@ export default function GlobalPropertyMapPage() {
       body: JSON.stringify({ map_id: mapId, point_id: pointId, ...body }),
     }, done);
   }, [job, mapId, mutate]);
+
+  // ── RENAMING TO A NAME THIS JOB ALREADY USES ──────────────────────────────────────────────────
+  // Allowed, but held until somebody confirms it (owner, 2026-12-12). `points` is only the open
+  // job's map, so another job's "Building 7" never triggers this.
+  const [nameClash, setNameClash] = useState<{ pointId: string; title: string; others: number; body: Record<string, unknown>; done: string } | null>(null);
+  const saveName = useCallback(async (pointId: string, title: string, extra: Record<string, unknown>, done: string, confirmed = false) => {
+    const next = title.trim();
+    // Saving notes under a name that was already confirmed does not ask again.
+    const current = points.find((p) => p.id === pointId)?.title.trim();
+    const others = next === current ? 0 : sameNameOnJob(points, pointId, next).length;
+    const body = { ...extra, title: next };
+    if (others && !confirmed) {
+      setNameClash({ pointId, title: next, others, body, done });
+      return 'held' as const;
+    }
+    setNameClash(null);
+    return patchPoint(pointId, body, done);
+  }, [points, patchPoint]);
+  useEffect(() => { setNameClash(null); }, [selectedId]);
 
   const placePoint = useCallback(async (at: LatLng) => {
     if (!job) { setJobPickerOpen(true); addToast('Pick a job first — a point belongs to one.', 'info', 2600); return; }
@@ -993,7 +1029,9 @@ export default function GlobalPropertyMapPage() {
         // you can no longer click.
         label = document.createElement('span');
         label.className = 'gmap__pin-label';
-        label.textContent = p.title;
+        // Across jobs the label carries the job number, so three jobs' "Building 7" read as three
+        // different things. Inside one job every point is that job's, and the number is noise.
+        label.textContent = pinText(p, workModeRef.current);
         el.appendChild(label);
 
         el.title = p.title + (p.jobNumber ? ' \u00b7 ' + p.jobNumber : '');
@@ -1122,9 +1160,12 @@ export default function GlobalPropertyMapPage() {
       entry.pin.classList.toggle('gmap__pin--has-files', p.mediaCount > 0);
       entry.pin.classList.toggle('gmap__pin--lit', h.lit);
       entry.pin.classList.toggle('gmap__pin--dim', h.dim);
+      // The pointer is on this point or on its path: the pin changes colour (owner, 2026-12-12).
+      entry.pin.classList.toggle('gmap__pin--hot', p.id === hoverPoint);
       // Renaming a point does not change its cluster's id, so the marker is never rebuilt and the
       // label would otherwise keep the old name until something else forced a rebuild.
-      if (entry.label && entry.label.textContent !== p.title) entry.label.textContent = p.title;
+      const text = pinText(p, workModeRef.current);
+      if (entry.label && entry.label.textContent !== text) entry.label.textContent = text;
     }
   }, [selectedId, hoverLayer, hoverPoint, clusters]);
 
@@ -1214,10 +1255,13 @@ export default function GlobalPropertyMapPage() {
   /** Cancels for the coalescing timers below, so a shape torn down mid-gesture cannot fire a save
    *  for a point that is no longer on the map. */
   const shapeTimersRef = useRef<Array<() => void>>([]);
+  /** Each shape's own colour, so taking the highlight off puts back exactly what it was. */
+  const shapeColoursRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     if (!map || mapDead || typeof google === 'undefined' || !google.maps?.Polygon) return;
     const drawn = new Map<string, google.maps.Polygon | google.maps.Polyline>();
+    const colours = new Map<string, string>();
     shapeTimersRef.current = [];
 
     const add = (p: MapPoint, colour: string) => {
@@ -1241,6 +1285,11 @@ export default function GlobalPropertyMapPage() {
         ? new google.maps.Polyline({ ...common, path })
         : new google.maps.Polygon({ ...common, paths: path, fillColor: colour, fillOpacity: 0.18 });
       shape.addListener('click', () => setSelectedId(p.id));
+      // Hovering the LINE lights the point too, the same as hovering its pin (owner, 2026-12-12: "if
+      // we hover over just the path of a point, nothing happens").
+      shape.addListener('mouseover', () => setHoverPoint(p.id));
+      shape.addListener('mouseout', () => setHoverPoint((cur) => (cur === p.id ? null : cur)));
+      colours.set(p.id, colour);
 
       // ── GRABBING A CORNER (owner, 2026-09-19) ──────────────────────────────────────────────────
       //
@@ -1297,6 +1346,7 @@ export default function GlobalPropertyMapPage() {
     }
 
     shapesRef.current = drawn;
+    shapeColoursRef.current = colours;
     return () => {
       for (const cancel of shapeTimersRef.current) cancel();
       shapeTimersRef.current = [];
@@ -1328,9 +1378,17 @@ export default function GlobalPropertyMapPage() {
           // covered in them, and a click meant for the map would land on one.
           editable: Boolean(editing) && !drawKind && p.id === selectedId
             && (p.geometry === 'path' || p.geometry === 'area'),
-          strokeOpacity: lit ? 0.95 : 0.25,
-          strokeWeight: mine ? 4 : 2.5,
-          ...(p.geometry === 'path' ? {} : { fillOpacity: lit ? 0.18 : 0.05 }),
+          // ── A DIFFERENT COLOUR, NOT A LITTLE THICKER (owner, 2026-12-12) ──────────────────────
+          // "whatever point or path we are hovering over, it actually changes to a full different
+          // color." The hovered or open shape turns MAP_HIGHLIGHT and sits on top of the others.
+          strokeColor: mine ? MAP_HIGHLIGHT : (shapeColoursRef.current.get(p.id) ?? MAP_HIGHLIGHT),
+          strokeOpacity: mine ? 1 : lit ? 0.95 : 0.25,
+          strokeWeight: mine ? 5 : 2.5,
+          zIndex: mine ? 5 : 1,
+          ...(p.geometry === 'path' ? {} : {
+            fillColor: mine ? MAP_HIGHLIGHT : (shapeColoursRef.current.get(p.id) ?? MAP_HIGHLIGHT),
+            fillOpacity: mine ? 0.32 : lit ? 0.18 : 0.05,
+          }),
         });
       } catch {
         // A shape Google has already disposed of. Nothing to restyle, and nothing worth saying.
@@ -1728,9 +1786,24 @@ export default function GlobalPropertyMapPage() {
 
   // The draft follows the SELECTION, so attaching a photo half way through typing a note does not
   // wipe what has been typed.
+  //
+  // Owner, 2026-12-12: "if I rename it, the name will save and not get changed back just by
+  // switching the type." Every save (type, status, layer, a photo) reloads the points, and this
+  // used to refill the draft from the server each time — so a name typed but not yet saved was
+  // thrown away and the box went back to "Point of interest". Now a reload of the SAME point only
+  // refills the fields nobody has edited; a different point starts a fresh draft.
+  const draftBase = useRef<{ id: string; title: string; notes: string } | null>(null);
   useEffect(() => {
     const p = points.find((x) => x.id === selectedId);
-    setDraft(p ? { title: p.title, notes: p.notes ?? '' } : null);
+    const base = draftBase.current;
+    if (!p) {
+      draftBase.current = null;
+      setDraft(null);
+    } else {
+      const server = { id: p.id, title: p.title, notes: p.notes ?? '' };
+      draftBase.current = server;
+      setDraft((d) => refreshPointDraft(d, base, server));
+    }
     setConfirmPoint(null);
     setConfirmMedia(null);
   }, [selectedId, points]);
@@ -2363,7 +2436,12 @@ export default function GlobalPropertyMapPage() {
               <div>
                 <InlineRename
                   name={selected.title}
-                  onRename={async (next) => { const r = await patchPoint(selected.id, { title: next }, 'Point renamed.'); if (!r) throw new Error('rename failed'); }}
+                  onRename={async (next) => {
+                    const r = await saveName(selected.id, next, {}, 'Point renamed.');
+                    // Held for confirmation: the box closes and the question shows in the panel.
+                    if (r === 'held') { setDraft((d) => ({ title: next, notes: d?.notes ?? '' })); return; }
+                    if (!r) throw new Error('rename failed');
+                  }}
                   canRename
                   preserveExtension={false}
                   className="pmap__titlerow"
@@ -2408,32 +2486,49 @@ export default function GlobalPropertyMapPage() {
                   onKeyDown={(e) => {
                     if (e.key !== 'Enter') return;
                     e.preventDefault();
-                    if (draft?.title.trim()) void patchPoint(selected.id, { title: draft.title, notes: draft.notes }, 'Point saved.');
+                    if (draft?.title.trim()) void saveName(selected.id, draft.title, { notes: draft.notes }, 'Point saved.');
+                  }}
+                  // Leaving the box saves the name, so a rename sticks without hunting for Save.
+                  onBlur={() => {
+                    const next = draft?.title.trim();
+                    if (next && next !== selected.title) void saveName(selected.id, next, {}, 'Point renamed.');
                   }}
                 />
+                {nameClash?.pointId === selected.id && (
+                  <div className="gmap__clash" role="alert" data-testid="gmap-name-clash">
+                    <p>
+                      {nameClash.others === 1 ? 'Another point' : `${nameClash.others} other points`} on this job {nameClash.others === 1 ? 'is' : 'are'} already
+                      called “{nameClash.title}”. Use the same name anyway?
+                    </p>
+                    <div className="gmap__panel-acts">
+                      <button className="gmap__btn gmap__btn--primary" type="button" data-testid="gmap-name-clash-yes" onClick={() => void saveName(nameClash.pointId, nameClash.title, nameClash.body, nameClash.done, true)}>Use it anyway</button>
+                      <button className="gmap__btn" type="button" data-testid="gmap-name-clash-no" onClick={() => { setNameClash(null); setDraft((d) => ({ title: selected.title, notes: d?.notes ?? '' })); }}>Keep “{selected.title}”</button>
+                    </div>
+                  </div>
+                )}
 
                 <label className="gmap__label" htmlFor="gmap-notes">Notes</label>
                 <textarea id="gmap-notes" className="gmap__textarea" rows={3} value={draft?.notes ?? ''} data-testid="gmap-notes" onChange={(e) => setDraft((d) => ({ title: d?.title ?? selected.title, notes: e.target.value }))} />
 
                 <div className="gmap__fields">
                   <label className="gmap__label" htmlFor="gmap-type">Type</label>
-                  <select id="gmap-type" className="gmap__select" value={selected.pointType} data-testid="gmap-type" onChange={(e) => void patchPoint(selected.id, { point_type: e.target.value as PointTypeId }, 'Type changed.')}>
+                  <select id="gmap-type" className="gmap__select" value={selected.pointType} data-testid="gmap-type" onChange={(e) => void patchPoint(selected.id, { ...pendingName(), point_type: e.target.value as PointTypeId }, 'Type changed.')}>
                     {POINT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
 
                   <label className="gmap__label" htmlFor="gmap-status">Status</label>
-                  <select id="gmap-status" className="gmap__select" value={selected.status} data-testid="gmap-status" onChange={(e) => void patchPoint(selected.id, { status: e.target.value as PointStatus }, 'Status changed.')}>
+                  <select id="gmap-status" className="gmap__select" value={selected.status} data-testid="gmap-status" onChange={(e) => void patchPoint(selected.id, { ...pendingName(), status: e.target.value as PointStatus }, 'Status changed.')}>
                     {POINT_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                   </select>
 
                   <label className="gmap__label" htmlFor="gmap-layer">Layer</label>
-                  <select id="gmap-layer" className="gmap__select" value={layerOf(selected, layers)?.id ?? ''} data-testid="gmap-layer-select" onChange={(e) => void patchPoint(selected.id, { layer_id: e.target.value || null }, 'Point moved.')}>
+                  <select id="gmap-layer" className="gmap__select" value={layerOf(selected, layers)?.id ?? ''} data-testid="gmap-layer-select" onChange={(e) => void patchPoint(selected.id, { ...pendingName(), layer_id: e.target.value || null }, 'Point moved.')}>
                     {layers.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isVisible ? '' : ' (hidden)'}</option>)}
                   </select>
                 </div>
 
                 <div className="gmap__panel-acts">
-                  <button className="gmap__btn gmap__btn--primary" type="button" disabled={!draft?.title.trim()} data-testid="gmap-save" onClick={() => void patchPoint(selected.id, { title: draft?.title, notes: draft?.notes }, 'Point saved.')}>Save</button>
+                  <button className="gmap__btn gmap__btn--primary" type="button" disabled={!draft?.title.trim()} data-testid="gmap-save" onClick={() => void saveName(selected.id, draft?.title ?? '', { notes: draft?.notes }, 'Point saved.')}>Save</button>
                   {!editing ? null : confirmPoint === selected.id ? (
                     <>
                       <button className="gmap__btn gmap__btn--danger" type="button" data-testid="gmap-delete-yes" onClick={() => void deletePoint(selected.id)}>Really delete</button>
