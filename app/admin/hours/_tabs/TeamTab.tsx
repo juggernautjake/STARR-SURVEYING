@@ -41,6 +41,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { BatteryCharging, Battery, Check, Clock, User, Car, Map } from 'lucide-react';
+import { isAdminRoles, type UserRole } from '@/lib/auth-roles';
+import TimesheetDownloads from '@/app/admin/components/hours/TimesheetDownloads';
+import { addDays, mondayOf, usDate } from '@/lib/hours/timesheet-export';
 
 interface ActiveEntry {
   id: string;
@@ -85,6 +88,12 @@ interface TeamMember {
 }
 
 const REFRESH_MS = 60_000;
+
+/** Today on this device's calendar, as YYYY-MM-DD. */
+function localToday(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function formatMinutes(mins: number | null): string {
   if (mins == null) return '—';
@@ -131,6 +140,10 @@ export default function TeamTab() {
   // when a new ping replaces the previous toast (otherwise an old
   // setTimeout could clear the new toast prematurely).
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Timesheet / activity-report downloads (owner, 2026-12-11). Admin only: the export API lets an
+  // admin read anybody's week and refuses everyone else, so tech_support is not offered the buttons.
+  const canExport = isAdminRoles((session?.user?.roles ?? []) as UserRole[]);
+  const [exportWeek, setExportWeek] = useState(() => mondayOf(localToday()));
 
   // Cleanup on unmount — clear pending timers so we don't setState
   // on an unmounted component (React 18 warns about this).
@@ -280,6 +293,24 @@ export default function TeamTab() {
         ))}
       </nav>
 
+      {canExport ? (
+        <div style={styles.weekBar} aria-label="Week for timesheet downloads">
+          <span style={{ fontSize: 13, fontWeight: 600 }}>Timesheets for the week of</span>
+          <button type="button" style={styles.refreshBtn} onClick={() => setExportWeek(addDays(exportWeek, -7))} aria-label="Previous week">&#9664;</button>
+          <span style={{ fontSize: 13 }}>
+            {usDate(exportWeek)} &ndash; {usDate(addDays(exportWeek, 6))}
+          </span>
+          <button type="button" style={styles.refreshBtn} onClick={() => setExportWeek(addDays(exportWeek, 7))} aria-label="Next week">&#9654;</button>
+          <input
+            type="date"
+            value={exportWeek}
+            onChange={(e) => e.target.value && setExportWeek(mondayOf(e.target.value))}
+            aria-label="Pick any day in the week"
+            style={{ fontSize: 13 }}
+          />
+        </div>
+      ) : null}
+
       {error ? <div style={styles.error}>{error}</div> : null}
       {pingResult ? (
         <div
@@ -303,6 +334,7 @@ export default function TeamTab() {
               member={m}
               pinging={pinging === m.email}
               onPing={(kind) => void sendPing(m.email, kind)}
+              exportWeek={canExport ? exportWeek : null}
             />
           ))}
         </div>
@@ -315,9 +347,11 @@ interface TeamCardProps {
   member: TeamMember;
   pinging: boolean;
   onPing: (kind: 'log_hours' | 'submit_week' | 'admin_direct') => void;
+  /** The Monday of the week to download, or null when the viewer may not download others' sheets. */
+  exportWeek: string | null;
 }
 
-function TeamCard({ member, pinging, onPing }: TeamCardProps) {
+function TeamCard({ member, pinging, onPing, exportWeek }: TeamCardProps) {
   const e = member.active_entry;
   const ping = member.last_log_hours_ping;
   const lastLoc = member.last_location;
@@ -491,6 +525,11 @@ function TeamCard({ member, pinging, onPing }: TeamCardProps) {
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}><Map size={14} strokeWidth={2} /> Timeline</span>
         </a>
       </div>
+      {exportWeek ? (
+        <div style={{ marginTop: 8 }}>
+          <TimesheetDownloads weekStart={exportWeek} email={member.email} buttonStyle={styles.linkBtn} />
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -527,6 +566,13 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '6px 12px',
     cursor: 'pointer',
     fontSize: 13,
+  },
+  weekBar: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
   },
   tabs: {
     display: 'flex',

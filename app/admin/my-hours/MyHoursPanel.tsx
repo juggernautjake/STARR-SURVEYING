@@ -19,6 +19,7 @@ import {
   summariseHours, totalOf, labelFor, type Grain, type SummarisableLog,
 } from '@/lib/hours/summarise';
 import { effectiveHours } from '@/lib/hours/hours-flags';
+import TimesheetDownloads from '@/app/admin/components/hours/TimesheetDownloads';
 
 interface WorkType {
   id: string;
@@ -593,6 +594,11 @@ export default function MyHoursPanel() {
         {weekStart !== getMonday(new Date()).toISOString().split('T')[0] && (
           <button className="tl-btn tl-btn--sm tl-week-nav__today" onClick={thisWeek}>This week</button>
         )}
+      </div>
+
+      {/* This week's standard Starr timesheet and activity report, built from the hours below. */}
+      <div style={{ display: 'flex', justifyContent: 'center', margin: '0 0 0.75rem' }}>
+        <TimesheetDownloads weekStart={weekStart} buttonClassName="tl-btn tl-btn--sm" />
       </div>
 
       {/* Week summary cards */}
