@@ -27,6 +27,9 @@ import { refreshNumber, screenIncoming } from '@/lib/receptionist/screening';
 import { machineStart } from '@/lib/receptionist/answering-machine';
 import { readLiveVersion } from '@/lib/receptionist/version-server';
 import { defer } from '@/lib/server/defer';
+import { isBusy, readPhoneOptions } from '@/lib/receptionist/phone-options';
+import { sendRingText } from '@/lib/receptionist/phone-texts';
+import { recordOutcome } from '@/lib/receptionist/call-outcome';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,19 +103,37 @@ export async function POST(request: Request): Promise<Response> {
   if (callSid) defer(updateCall(supabaseAdmin, callSid, { screened_as: 'rang', screen_reason: door.reason, number_id: door.numberId }), 'screening note');
 
   const owner = ownerPhone();
+  const options = await readPhoneOptions(supabaseAdmin);
+
+  // ── HANK'S BUSY SWITCH (2026-12-12 call review) ──────────────────────────────────────────────
+  // He texts "BUSY 2h" (or the admin page sets it) when he is driving, on a job site or at the
+  // doctor: his phone does not ring and Ellie takes the call with full details, instead of him
+  // answering and asking the caller to text him. after-dial sees no DialCallStatus and hands over.
+  if (owner && isBusy(options)) {
+    if (callSid) defer(recordOutcome(supabaseAdmin, callSid, 'owner-busy', { note: `busy until ${options.busyUntil}` }), 'busy outcome');
+    return twimlResponse(twiml(say(holdNotice()), `<Redirect method="POST">/api/twilio/receptionist/after-dial?busy=1</Redirect>`));
+  }
   if (!owner) {
     // No owner phone configured: go straight to the receptionist rather than dropping the call.
     return twimlResponse(twiml(`<Redirect method="POST">/api/twilio/receptionist/after-dial</Redirect>`));
   }
+  // ── WHO IS CALLING, ON HANK'S SCREEN (2026-12-12 call review) ─────────────────────────────────
+  // This used to dial him with the BUSINESS number as caller ID, so the caller's number never
+  // reached his phone: at least 14 calls ended with "I don't have your number, text me". With
+  // `passCallerId` the callerId attribute is left off, and Twilio's documented behaviour is then to
+  // keep the inbound caller's number on the forwarded leg. If Twilio ever refuses that, after-dial
+  // sees `failed`, turns the switch off and texts Jacob (lib/receptionist/phone-texts.ts). The
+  // ring-time text gives him the number either way.
+  if (options.ringText && from) defer(sendRingText(supabaseAdmin, from), 'ring text');
   const xml = twiml(
     say(holdNotice()),
     dial(owner, {
       timeout: RING_SECONDS,
-      callerId: params.To ?? '',
-      action: '/api/twilio/receptionist/after-dial',
+      callerId: options.passCallerId ? '' : (params.To ?? ''),
+      action: `/api/twilio/receptionist/after-dial${options.passCallerId ? '?cid=caller' : ''}`,
       // The whisper runs on the owner's leg, where Twilio's From is OUR number, not the caller's.
       // The parent call sid travels in the query so the whisper can mark the right row as accepted.
-      screenUrl: `/api/twilio/receptionist/screen?parent=${encodeURIComponent(callSid)}`,
+      screenUrl: `/api/twilio/receptionist/screen?parent=${encodeURIComponent(callSid)}&from=${encodeURIComponent(from)}`,
       recordingCallback: '/api/twilio/recording',
     }),
     // Reached only if <Dial> returns without an action redirect, which it does not; kept as a safety net.

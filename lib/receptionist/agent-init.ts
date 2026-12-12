@@ -35,6 +35,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { OPENING_HOURS } from '@/lib/seo/business';
 import { OWNER_NAME } from './knowledge';
 import { digitsOf, knownCallerLine, lookupKnownCaller } from './known-caller';
+import { busyLine, readPhoneOptions } from './phone-options';
 
 type Client = Pick<SupabaseClient, 'from'>;
 
@@ -52,6 +53,10 @@ export interface InitVariables {
   caller_history: string;
   caller_number: string;
   office_status: string;
+  /** The caller ID as +1XXXXXXXXXX, or empty. Not read by the prompt: it feeds the
+   *  `text_caller_link` tool's body (lib/receptionist/agent-tools.ts) so the link goes to the right
+   *  phone without the model having to repeat ten digits correctly. */
+  caller_e164: string;
 }
 
 /** What the agent is told when the number is not ours to recognise — a new caller, or no caller id
@@ -77,6 +82,10 @@ export function spokenNumber(phone: string | null | undefined): string | null {
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** Central time, because the office is in Belton and the caller almost always is too. */
+function centralDate(now: Date): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' }).format(now);
+}
+
 function centralNow(now: Date): { day: number; minutes: number; clock: string } {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true, hourCycle: 'h12',
@@ -99,7 +108,9 @@ export function officeStatus(now: Date = new Date()): string {
   const close = hours ? Number(hours.closes.split(':')[0]) * 60 + Number(hours.closes.split(':')[1] ?? 0) : 17 * 60;
   const weekday = day >= 1 && day <= 5;
   const isOpen = weekday && minutes >= open && minutes < close;
-  const when = `It is ${DAYS[day]}, ${clock} Central.`;
+  // The date and year as well as the weekday (2026-12-12): a deadline of "late February" was written
+  // down as February 2026 on a December call, because nothing told her what year it was.
+  const when = `It is ${DAYS[day]}, ${centralDate(now)}, ${clock} Central.`;
   if (isOpen) {
     return `${when} The office is OPEN right now. ${OWNER_NAME} is out on a job or on another line, and returns calls as soon as he can — usually the same or next business day. Never promise a time.`;
   }
@@ -141,12 +152,20 @@ export async function initVariables(client: Client, body: InitRequestBody, now: 
       console.error('[agent-init] caller lookup failed, answering as a new caller:', err);
     }
   }
+  // Hank's busy switch (./phone-options.ts): Ellie says he is tied up until the time he set, instead
+  // of the generic "out on a job". Read with the same ceiling as the caller lookup.
+  let busy: string | null = null;
+  try {
+    const opts = await withTimeout(readPhoneOptions(client), 1500, null);
+    busy = opts ? busyLine(opts, now) : null;
+  } catch { busy = null; }
   return {
     caller_history: history,
     caller_number: spoken
       ? `They are calling from ${spoken}. Use it only to confirm a callback number they have already agreed to — "he'll see the number you're calling from" — never to guess who they are.`
       : NO_CALLER_NUMBER,
-    office_status: officeStatus(now),
+    office_status: busy ? `${officeStatus(now)} ${busy}` : officeStatus(now),
+    caller_e164: digitsOf(callerId).length === 10 ? `+1${digitsOf(callerId)}` : '',
   };
 }
 
@@ -163,6 +182,7 @@ export const INIT_PLACEHOLDERS: InitVariables = {
   caller_history: NO_HISTORY,
   caller_number: NO_CALLER_NUMBER,
   office_status: `Office hours are weekdays, nine to five Central. If the caller asks whether you are open, say what the hours are rather than guessing at the time. ${OWNER_NAME} returns calls as soon as he can.`,
+  caller_e164: '',
 };
 
 // ── Who is allowed to ask ────────────────────────────────────────────────────────────────────────

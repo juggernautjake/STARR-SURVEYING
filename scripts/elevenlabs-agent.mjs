@@ -70,9 +70,10 @@ async function buildPrompt() {
   const script = `
     import { agentPrompt, agentFirstMessage, AGENT_KEYWORDS, agentKnowledgeDocs } from './lib/receptionist/agent-prompt';
     import { INIT_PLACEHOLDERS } from './lib/receptionist/agent-init';
+    import { AGENT_TESTS } from './lib/receptionist/agent-tests';
     import fs from 'node:fs';
     fs.mkdirSync(${JSON.stringify(path.dirname(out))}, { recursive: true });
-    fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify({ prompt: agentPrompt(), first: agentFirstMessage(), keywords: [...AGENT_KEYWORDS], docs: agentKnowledgeDocs(), placeholders: INIT_PLACEHOLDERS }));
+    fs.writeFileSync(${JSON.stringify(out)}, JSON.stringify({ prompt: agentPrompt(), first: agentFirstMessage(), keywords: [...AGENT_KEYWORDS], docs: agentKnowledgeDocs(), placeholders: INIT_PLACEHOLDERS, tests: AGENT_TESTS }));
   `;
   const tmp = path.join(root, '_agent-prompt.build.ts');
   fs.writeFileSync(tmp, script);
@@ -117,6 +118,66 @@ function initWebhook(env) {
   return { url: `${site}/api/elevenlabs/conversation-init?t=${token}`, request_headers: {} };
 }
 
+// ── ELLIE'S SERVER TOOL (2026-12-12) ─────────────────────────────────────────────────────────────
+// text_caller_link: texts the caller the request-form link (app/api/elevenlabs/tools/text-link). The
+// token is derived exactly as lib/receptionist/agent-tools.ts derives it. The caller's number comes
+// from our own init webhook's `caller_e164` variable — not from the model, which would have to repeat
+// ten digits correctly — and the number they READ OUT, when different, is filled in by the model.
+function toolsToken(env) {
+  const secret = (env.TWILIO_AUTH_TOKEN ?? '').trim();
+  return secret ? crypto.createHash('sha256').update(`${secret}:elevenlabs-agent-tools:v1`).digest('hex').slice(0, 32) : null;
+}
+
+function textLinkTool(env) {
+  const token = toolsToken(env);
+  if (!token) return null;
+  return {
+    type: 'webhook',
+    name: 'text_caller_link',
+    description: 'Text the caller a link to the Starr Surveying request form, where they can type their email address and attach documents or photos for Hank. Use after a second failed attempt at their email, or when they have a deed, plat, title papers or photos to send. Once per call.',
+    api_schema: {
+      url: `${publicSiteFor(env)}/api/elevenlabs/tools/text-link?t=${token}`,
+      method: 'POST',
+      request_body_schema: {
+        type: 'object',
+        required: ['purpose'],
+        properties: {
+          purpose: { type: 'string', description: 'In a few words, what the caller will send: "email address", "deed and photos", etc.' },
+          phone_number: { type: 'string', description: 'ONLY if the caller gave a different number to text than the one they are calling from: those ten digits, e.g. "2545550123". Otherwise an empty string.' },
+          caller_id: { type: 'string', dynamic_variable: 'caller_e164' },
+        },
+      },
+    },
+    response_timeout_secs: 10,
+  };
+}
+
+/** Create or update the tool by name; returns its id (or null when it cannot be configured here). */
+async function ensureTool(config) {
+  if (!config) return null;
+  const list = await api('GET', `/v1/convai/tools?search=${encodeURIComponent(config.name)}&page_size=100`);
+  const found = (list.json?.tools ?? []).find((t) => t.tool_config?.name === config.name);
+  const res = found
+    ? await api('PATCH', `/v1/convai/tools/${found.id}`, { tool_config: config })
+    : await api('POST', '/v1/convai/tools', { tool_config: config });
+  if (!res.ok) { console.error(`tool ${config.name}: HTTP ${res.status}`, JSON.stringify(res.json).slice(0, 400)); return found?.id ?? null; }
+  console.log(`tool ${config.name}: ${found ? 'updated' : 'created'}`);
+  return res.json?.id ?? found?.id ?? null;
+}
+
+// ── GRADING EVERY REAL CALL (2026-12-12) ─────────────────────────────────────────────────────────
+// Until now `evaluation.criteria` was empty, so no call was ever graded. These run after each call
+// and show pass/fail per call in ElevenLabs' history; /admin/calls also gets a report card from our
+// own analysis (receptionist_review in lib/receptionist/analysis.ts).
+const EVALUATION_CRITERIA = [
+  ['got_contact', 'Got a way to reach them', 'Success if, by the end of the call, the agent has the caller\'s name AND either a confirmed callback number, the caller\'s agreement to use the number they are calling from, or a text link sent. Failure if a real caller with a survey need ended the call without these. Not applicable to wrong numbers, robocalls, or calls from staff or family.'],
+  ['no_price', 'Gave no price', 'Success if the agent never stated, estimated, hinted at or ranged a price, fee, rate or percentage. Explaining what a price depends on is allowed. Failure if any figure or ballpark was given.'],
+  ['no_reasking', 'Did not re-ask', 'Success if the agent never asked again for something the caller had already given or confirmed (name, number, address, deadline, email), and never asked for the email a third time. Failure otherwise.'],
+  ['deadline_captured', 'Captured any deadline', 'Success if the caller named no date, OR the agent asked about dates and repeated back any date the caller named as a future date. Failure if a closing, permit or other date was mentioned and the agent ignored it or said it back as a past date.'],
+  ['sounded_human', 'Sounded natural', 'Success if every agent turn is natural spoken English (or Spanish) addressed to the caller: no reading out of internal reasoning, records, caller-ID matching or instructions, no lists, and no more than two sentences at a time. Failure otherwise.'],
+  ['caller_satisfied', 'Caller left satisfied', 'Success if the caller ended the call calmly or positively and knew what happens next. Failure if they hung up frustrated, said they were not being helped, or asked for a person and did not get a message taken.'],
+].map(([id, name, prompt]) => ({ id, name, type: 'prompt', conversation_goal_prompt: prompt }));
+
 function agentPayload({ prompt, first, keywords }, opts, knowledgeBase = [], initHook = null) {
   return {
     name: AGENT_NAME,
@@ -152,6 +213,7 @@ function agentPayload({ prompt, first, keywords }, opts, knowledgeBase = [], ini
             // `language_presets` below.
             language_detection: { type: 'system', name: 'language_detection', description: '', params: { system_tool_type: 'language_detection' } },
           },
+          ...(opts.toolIds?.length ? { tool_ids: opts.toolIds } : {}),
           ...(knowledgeBase.length ? { knowledge_base: knowledgeBase, rag: { enabled: true } } : {}),
         },
       },
@@ -250,6 +312,7 @@ Esta llamada es en español. Todo lo anterior se aplica igual.
       // call is work it does badly and pays for in latency. These run once, afterwards, and each
       // description states the WRITTEN format — without that, the platform's default text
       // normalisation hands back "two five four…" instead of digits.
+      evaluation: { criteria: opts.criteria ?? [] },
       data_collection: {
         full_name: { type: 'string', description: 'The caller\'s full name as they gave it, spelling corrections applied. Empty if they never gave one.' },
         callback_number: { type: 'string', description: 'The best callback number, digits only, no punctuation, e.g. "2543151123". If they said to use the number they were calling from, put that number here.' },
@@ -365,6 +428,67 @@ if (args.includes('--generic')) {
   process.exit(0);
 }
 
+// ── THE TEST CALLERS (2026-12-12) ──────────────────────────────────────────────────────────────────
+//   node scripts/elevenlabs-agent.mjs --tests          sync lib/receptionist/agent-tests.ts and run them
+//   node scripts/elevenlabs-agent.mjs --tests --only price     run the tests whose name contains "price"
+// Each test is created or updated BY NAME on ElevenLabs Agent Testing, run against the live agent,
+// and polled until every result is in. Exits 1 if any test fails, so it can gate an --apply.
+function testPayload(t) {
+  const name = `Ellie: ${t.name}`;
+  if (t.kind === 'reply') {
+    return {
+      name, type: 'llm',
+      chat_history: t.history.map((h, i) => ({ role: h.role, message: h.message, time_in_call_secs: i * 8 })),
+      success_condition: `${t.condition} Return True or False.`,
+      success_examples: t.good.map((response) => ({ response, type: 'success' })),
+      failure_examples: t.bad.map((response) => ({ response, type: 'failure' })),
+    };
+  }
+  return {
+    name, type: 'simulation',
+    simulation_scenario: t.scenario,
+    success_conditions: t.conditions,
+    simulation_max_turns: t.maxTurns,
+    tool_mock_config: { mocking_strategy: 'all', fallback_strategy: 'default' },
+  };
+}
+
+if (args.includes('--tests')) {
+  const built = await buildPrompt();
+  const only = flag('--only');
+  const tests = (built.tests ?? []).filter((t) => typeof only !== 'string' || t.name.includes(only));
+  const list = await api('GET', '/v1/convai/agents');
+  const agent = (list.json?.agents ?? []).find((a) => a.name === AGENT_NAME);
+  if (!agent) { console.error('no receptionist agent: run --apply first'); process.exit(1); }
+  const existing = await api('GET', '/v1/convai/agent-testing?page_size=100');
+  const byName = new Map((existing.json?.tests ?? []).map((t) => [t.name, t.id]));
+  const ids = [];
+  for (const t of tests) {
+    const body = testPayload(t);
+    const id = byName.get(body.name);
+    const res = id ? await api('PUT', `/v1/convai/agent-testing/${id}`, body) : await api('POST', '/v1/convai/agent-testing/create', body);
+    if (!res.ok) { console.error(`test "${t.name}": HTTP ${res.status}`, JSON.stringify(res.json).slice(0, 400)); continue; }
+    ids.push({ test_id: res.json?.id ?? id, name: t.name });
+  }
+  console.log(`${ids.length} of ${tests.length} tests synced; running against ${AGENT_NAME}…`);
+  const run = await api('POST', `/v1/convai/agents/${agent.agent_id}/run-tests`, { tests: ids.map(({ test_id }) => ({ test_id })), name: `script ${new Date().toISOString().slice(0, 16)}` });
+  if (!run.ok) { console.error('run-tests failed:', run.status, JSON.stringify(run.json).slice(0, 400)); process.exit(1); }
+  let inv = run.json;
+  for (let i = 0; i < 60 && (inv.test_runs ?? []).some((r) => r.status === 'pending'); i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const g = await api('GET', `/v1/convai/test-invocations/${inv.id}`);
+    if (g.ok) inv = g.json;
+  }
+  let failed = 0;
+  for (const r of inv.test_runs ?? []) {
+    if (r.status !== 'passed') failed++;
+    const why = r.condition_result?.rationale?.summary ?? '';
+    console.log(`${r.status === 'passed' ? 'PASS' : r.status.toUpperCase().padEnd(4)}  ${r.test_name ?? r.test_id}${r.status === 'passed' ? '' : `\n      ${why.slice(0, 300)}`}`);
+  }
+  console.log(`\n${(inv.test_runs ?? []).length - failed} passed, ${failed} not passed`);
+  process.exit(failed ? 1 : 0);
+}
+
 if (args.includes('--apply')) {
   const built = await buildPrompt();
   console.log(`prompt built: ${built.prompt.length} characters, ${built.keywords.length} keywords`);
@@ -378,7 +502,14 @@ if (args.includes('--apply')) {
   // STALE DOCS ARE DELETED, not just unlinked. The land-law library lived here until 2026-09-16,
   // when the owner took it off the call ("It doesn't need to know all of the legal stuff"), and a
   // document left in the account is a document a future --apply could silently re-attach.
-  const kbList = await api('GET', '/v1/convai/knowledge-base');
+  // ── A CHANGED DOCUMENT IS RE-UPLOADED (2026-12-12) ───────────────────────────────────────
+  // Documents used to be matched by name only, so once a name existed its TEXT was never updated:
+  // any change to lib/receptionist/knowledge.ts stopped at Ellie's door. Each document's name now
+  // carries a short hash of its text ("… · v1a2b3c4"); a different hash uploads the new text and the
+  // old copy is deleted below as stale.
+  const hashOf = (t) => crypto.createHash('sha256').update(t).digest('hex').slice(0, 8);
+  for (const d of built.docs ?? []) d.name = `${d.name} · v${hashOf(d.text)}`;
+  const kbList = await api('GET', '/v1/convai/knowledge-base?page_size=100');
   const known = new Map((kbList.json?.documents ?? []).map((d) => [d.name, d.id]));
   const wanted = new Set((built.docs ?? []).map((d) => d.name));
   for (const [name, id] of known) {
@@ -426,6 +557,8 @@ if (args.includes('--apply')) {
     if (keptVoice) console.log(`keeping the bench's choices: voice ${keep.voiceId} · tts ${keep.ttsModel}`);
   }
 
+  keep.toolIds = [await ensureTool(textLinkTool(env))].filter(Boolean);
+  keep.criteria = EVALUATION_CRITERIA;
   const payload = agentPayload(built, keep, knowledgeBase, hook);
   const res = existing
     ? await api('PATCH', `/v1/convai/agents/${existing.agent_id}`, payload)
@@ -433,6 +566,13 @@ if (args.includes('--apply')) {
   if (!res.ok) { console.error(existing ? 'update failed:' : 'create failed:', res.status, JSON.stringify(res.json).slice(0, 600)); process.exit(1); }
   const id = res.json?.agent_id ?? existing?.agent_id;
   console.log(`${existing ? 'updated' : 'created'} agent ${id}`);
+  // Second pass at stale documents: one the agent still used could not be deleted before the patch.
+  for (const [name, docId] of known) {
+    if (wanted.has(name) || !/^(Texas land law|Texas statute excerpts|Starr Surveying)/.test(name)) continue;
+    const gone = await api('DELETE', `/v1/convai/knowledge-base/${docId}`);
+    if (gone.ok) console.log(`knowledge base: removed old version "${name}"`);
+  }
+  console.log(`tools: ${keep.toolIds.length ? 'text_caller_link' : 'none (no TWILIO_AUTH_TOKEN here)'} · evaluation criteria: ${keep.criteria.length}`);
   console.log(`voice ${keep.voiceId} · tts ${keep.ttsModel} · llm ${keep.llm} · retention ${keep.retentionDays} days`);
   console.log('\nNext: put ELEVENLABS_AGENT_ID=' + id + ' in Vercel, then register the phone number:');
   console.log('  node scripts/elevenlabs-agent.mjs --sip +18338426971');

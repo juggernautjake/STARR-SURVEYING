@@ -18,7 +18,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { validTwilioSignature, publicUrlOf, twilioParams } from '@/lib/twilio/signature';
 import { hangup, say, twiml, twimlResponse } from '@/lib/twilio/twiml';
 import { updateCall } from '@/lib/receptionist/calls';
-import { whisperText } from '@/lib/receptionist/brain';
+import { knownCallerQuick, whisperFor } from '@/lib/receptionist/phone-texts';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,8 +36,13 @@ export async function POST(request: Request): Promise<Response> {
     if (parent) await updateCall(supabaseAdmin, parent, { status: 'in-progress', answered_by: 'owner' });
     return twimlResponse(twiml());
   }
+  // 2026-12-12: the caller's number travels in the query (the entry route put it there), so the
+  // whisper can name a caller the office already knows — "Starr Surveying call from Jack Fuller".
+  // The lookup is capped at 1.5 s: Hank is waiting on a ringing phone, not the caller.
+  const caller = new URL(url).searchParams.get('from') ?? '';
+  const known = caller ? await knownCallerQuick(supabaseAdmin, caller, 1500) : null;
   const xml = twiml(
-    `<Gather numDigits="1" timeout="6" actionOnEmptyResult="false">${say(whisperText())}</Gather>`,
+    `<Gather numDigits="1" timeout="6" actionOnEmptyResult="false">${say(whisperFor(known))}</Gather>`,
     hangup(),
   );
   return twimlResponse(xml);

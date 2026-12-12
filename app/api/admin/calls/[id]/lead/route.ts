@@ -10,15 +10,8 @@ import { auth, isAdmin } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { withErrorHandler } from '@/lib/apiErrorHandler';
 import { insertLeadFromForm, notifyIntakeRecipients, type LeadIntakeInput } from '@/lib/leads/intake';
-import { getCall, updateCall, formatUsPhone } from '@/lib/receptionist/calls';
-import { TAP_COLUMNS, tapAttribution, type TapRow } from '@/lib/receptionist/call-source';
-import type { Attribution } from '@/lib/leads/attribution';
-
-async function attributionFor(tapId: string | null): Promise<Attribution | null> {
-  if (!tapId) return null;
-  const { data } = await supabaseAdmin.from('phone_taps').select(TAP_COLUMNS).eq('id', tapId).maybeSingle();
-  return tapAttribution((data as TapRow | null) ?? null) as Attribution | null;
-}
+import { getCall, updateCall } from '@/lib/receptionist/calls';
+import { attributionForTap, leadInputFromCall } from '@/lib/receptionist/call-lead';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,29 +32,9 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
   if (!call) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (call.lead_id) return NextResponse.json({ leadId: call.lead_id, existing: true });
 
-  const a = call.analysis;
-  const sp = a?.suggested_project ?? null;
-  const input: LeadIntakeInput = {
-    name: call.caller_name || `Caller ${formatUsPhone(call.from_number)}`,
-    email: '',
-    phone: call.callback_number || call.from_number,
-    propertyAddress: call.property_address || sp?.address || undefined,
-    serviceType: call.service || sp?.service || undefined,
-    projectDetails: [
-      a?.summary || call.summary,
-      call.details,
-      sp?.notes,
-      a?.action_items?.length ? `Action items: ${a.action_items.join('; ')}` : '',
-      `From a phone call on ${call.started_at.slice(0, 10)} (${call.answered_by ?? 'unknown'}). Call record: /admin/calls/${call.id}`,
-    ].filter(Boolean).join('\n'),
-    referenceNumber: `PH-${call.started_at.slice(0, 10).replace(/-/g, '')}-${call.from_number.slice(-4)}`,
-    source: 'Phone (call record)',
-    howHeard: 'Phone call',
-    isRush: a?.urgency === 'high',
-    // The ad behind the call, when the call was matched to a website tap (lib/receptionist/call-source.ts).
-    // Carried on the lead, it reaches the existing offline-conversion upload like a form's gclid does.
-    attribution: await attributionFor(call.tap_id ?? null),
-  };
+  // The same builder the automatic sweep uses (lib/receptionist/call-lead.ts), so a lead made by
+  // hand and one made by the sweep read identically.
+  const input: LeadIntakeInput = leadInputFromCall(call, await attributionForTap(supabaseAdmin, call.tap_id ?? null));
   const lead = await insertLeadFromForm(supabaseAdmin, input);
   if (!lead) return NextResponse.json({ error: 'Could not create the lead' }, { status: 500 });
   await updateCall(supabaseAdmin, call.call_sid, { lead_id: lead.id });

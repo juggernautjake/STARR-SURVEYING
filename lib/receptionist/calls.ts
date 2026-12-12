@@ -33,6 +33,8 @@ export interface CallAnalysis {
   /** Contact and job facts the analysis read out of the words themselves — the only source when a
    *  caller just leaves a voicemail. Each field is null unless the caller actually said it. */
   contact?: CallContact | null;
+  /** Only when Ellie spoke: a 1-5 score and what she should have done differently (2026-12-12). */
+  receptionist_review?: { score: number; went_well: string | null; should_have: string[] } | null;
 }
 
 export interface CallContact {
