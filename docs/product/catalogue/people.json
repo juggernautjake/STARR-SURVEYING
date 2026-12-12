@@ -261,7 +261,7 @@
     "area": "people",
     "kind": "api",
     "name": "Time logs API group",
-    "where": ["app/api/admin/time-logs/route.ts", "app/api/admin/time-logs/approve/route.ts", "app/api/admin/time-logs/history/route.ts", "app/api/admin/time-logs/lock-period/route.ts", "app/api/admin/time-logs/pay-decision/route.ts", "app/api/admin/time-logs/rates/route.ts", "app/api/admin/time-logs/advances/route.ts", "app/api/admin/time-logs/bonuses/route.ts"],
+    "where": ["app/api/admin/time-logs/route.ts", "app/api/admin/time-logs/approve/route.ts", "app/api/admin/time-logs/history/route.ts", "app/api/admin/time-logs/lock-period/route.ts", "app/api/admin/time-logs/pay-decision/route.ts", "app/api/admin/time-logs/rates/route.ts", "app/api/admin/time-logs/advances/route.ts", "app/api/admin/time-logs/bonuses/route.ts", "app/api/admin/time-logs/export/timesheet/route.ts", "app/api/admin/time-logs/export/activity-report/route.ts"],
     "route": "/api/admin/time-logs/*",
     "roles": ["any signed-in user (own)", "admin (all)"],
     "purpose": "The only write path for hours: submit, edit, delete, approve, reject, adjust, dispute, bulk approve, mark paid, lock, price.",
@@ -270,7 +270,8 @@
       {"name": "POST", "does": "Insert entries; rejects hours over 24 per day; HTTP 423 in locked periods; skips duplicates; optional user_email for admins."},
       {"name": "PUT", "does": "Employee may edit pending and rejected; admin approve, reject, adjust, dispute."},
       {"name": "DELETE", "does": "Pending or rejected only for employees; admin any (restorable via history)."},
-      {"name": "approve (POST)", "does": "Bulk approve, reject, mark_paid, mark_unpaid."}
+      {"name": "approve (POST)", "does": "Bulk approve, reject, mark_paid, mark_unpaid."},
+      {"name": "export/timesheet, export/activity-report (GET)", "does": "One person's Monday-Sunday week as the standard Starr timesheet (.xlsx) or an activity report (PDF). Own week for anyone; anyone's for admins."}
     ],
     "behaviours": ["Status set: pending, approved, rejected, disputed, adjusted (CHECK constraint).", "Rate is stamped on the row at submit from the pay model (resolve-rate).", "A database trigger (seed 664) writes the audit history for every change."],
     "data": ["daily_time_logs", "daily_time_logs history table", "pay_period_locks", "time_log_pay_decisions"],
