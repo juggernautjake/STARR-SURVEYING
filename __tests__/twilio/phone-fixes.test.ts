@@ -13,10 +13,9 @@ import type { PhoneCall } from '@/lib/receptionist/calls';
 const read = (p: string) => readFileSync(p, 'utf8');
 
 describe('phone options', () => {
-  it('fail safe: garbage or nothing gives the defaults; the approved text-back is ON and says STOP', () => {
+  it('fail safe: garbage or nothing gives the defaults; the approved text-back says STOP and fits one text', () => {
     expect(phoneOptionsFrom(null)).toEqual(DEFAULT_PHONE_OPTIONS);
     expect(phoneOptionsFrom('x')).toEqual(DEFAULT_PHONE_OPTIONS);
-    expect(DEFAULT_PHONE_OPTIONS.hangupTextBack).toBe(true);
     expect(DEFAULT_PHONE_OPTIONS.hangupTextBackWording).toMatch(/Reply STOP to opt out\.$/);
     expect(DEFAULT_PHONE_OPTIONS.hangupTextBackWording.length).toBeLessThanOrEqual(160);
     expect(phoneOptionsFrom({ passCallerId: false, busyUntil: 'not a date' })).toMatchObject({ passCallerId: false, busyUntil: null });

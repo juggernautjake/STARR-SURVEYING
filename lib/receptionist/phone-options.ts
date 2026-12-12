@@ -45,7 +45,9 @@ export const DEFAULT_PHONE_OPTIONS: PhoneOptions = {
   ringText: true,
   bridgeLine: true,
   morningList: true,
-  hangupTextBack: true,
+  // Wording approved 2026-12-12; switched on together with the texting rules (opt-out, once per
+  // number, quiet hours, misdials) in lib/receptionist/text-rules.ts.
+  hangupTextBack: false,
   hangupTextBackWording: DEFAULT_HANGUP_TEXT,
   busyUntil: null,
   busyNote: null,
