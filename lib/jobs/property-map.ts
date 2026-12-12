@@ -575,3 +575,41 @@ export function distanceFeet(a: RelativePoint, b: RelativePoint, geo: Georeferen
 export function mapsHref(lat: number, lng: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 }
+
+// ── KEEPING A NAME THAT HAS NOT BEEN SAVED YET ──────────────────────────────────────────────────
+//
+// Owner, 2026-12-12: "if I rename it, the name will save and not get changed back just by switching
+// the type." Every save reloads the points. A reload of the SAME point keeps whatever was typed and
+// only refills the fields nobody touched; a different point starts a fresh draft.
+
+export type PointDraft = { title: string; notes: string };
+export type PointDraftBase = PointDraft & { id: string };
+
+export function refreshPointDraft(
+  draft: PointDraft | null,
+  base: PointDraftBase | null,
+  server: PointDraftBase,
+): PointDraft {
+  if (!draft || !base || base.id !== server.id) return { title: server.title, notes: server.notes };
+  return {
+    title: draft.title !== base.title ? draft.title : server.title,
+    notes: draft.notes !== base.notes ? draft.notes : server.notes,
+  };
+}
+
+// ── THE SAME NAME TWICE ON ONE JOB ──────────────────────────────────────────────────────────────
+//
+// Owner, 2026-12-12: naming a second point the same as another "should allow for that, but it
+// should force us to confirm it" — and only within one job. Different jobs reuse the same names
+// ("Building 7") and never affect each other, so the caller passes ONE job's points only.
+// Case and surrounding spaces are ignored: "building 7 " is the same name as "Building 7".
+
+export function sameNameOnJob<P extends { id: string; title: string }>(
+  jobPoints: readonly P[],
+  pointId: string,
+  title: string,
+): P[] {
+  const key = title.trim().toLowerCase();
+  if (!key) return [];
+  return jobPoints.filter((p) => p.id !== pointId && p.title.trim().toLowerCase() === key);
+}
