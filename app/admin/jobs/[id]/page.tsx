@@ -20,6 +20,7 @@
 // The open widget is in the address as `?tab=` (the name it has always had), so a reload, a link, or
 // the explorer's reopen-the-video memory lands back in the same place. Old tab names still resolve.
 'use client';
+import JobTextUpdates from '@/app/admin/components/jobs/JobTextUpdates';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
@@ -820,6 +821,7 @@ export default function JobDetailPage() {
                             {telHref(job.client_phone) && <a href={telHref(job.client_phone)} className="ji__call" title="Call this number"><Phone size={13} aria-hidden /> Call</a>}
                           </dd>
                         </div>
+                        <div className="ji__field"><dt>Text updates</dt><dd><JobTextUpdates jobId={job.id} /></dd></div>
                         <div className="ji__field"><dt>Deadline</dt><dd><InlineEditField value={job.deadline ? job.deadline.slice(0, 10) : ''} type="date" ariaLabel="deadline" emptyLabel="Add a deadline" onSave={(v) => saveField('deadline', v)} /></dd></div>
                         <div className="ji__field"><dt>Quote</dt><dd><InlineEditField value={job.quote_amount != null ? String(job.quote_amount) : ''} ariaLabel="quote" emptyLabel="Add a quote" onSave={(v) => saveField('quote_amount', v)} /></dd></div>
                       </dl>

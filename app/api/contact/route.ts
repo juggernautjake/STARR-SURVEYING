@@ -15,6 +15,7 @@ import {
   type LeadIntakeInput,
 } from '@/lib/leads/intake';
 import { supabaseAdmin } from '@/lib/supabase';
+import { setPreference, toE164 } from '@/lib/sms/customer-texts';
 import { enforceRateLimit } from '@/lib/rate-limit';
 import { checkHoneypot } from '@/lib/leads/honeypot';
 import crypto from 'node:crypto';
@@ -1286,6 +1287,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     };
 
     const isCalculator = data.source === 'pricing-calculator';
+
+    // The form's "Text me updates about this request" box is job-update consent: record it where the
+    // texting rules read it (lib/sms/customer-texts.ts), not only as a sentence in the lead's notes.
+    // It never undoes a STOP — only the customer texting START does that.
+    if (data.smsConsent && toE164(data.phone)) {
+      const at = new Date().toISOString();
+      await setPreference(supabaseAdmin, toE164(data.phone)!, { job_updates: true, job_updates_at: at, job_updates_source: 'web-form', updates_offered_at: at }).catch(() => {});
+    }
 
     // Slice Q1 — build the `leads` row payload up front so both the
     // dev-mode short-circuit AND the production return path can fire

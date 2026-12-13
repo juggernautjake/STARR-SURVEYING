@@ -28,6 +28,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseUnscoped } from '@/lib/supabase';
 import { withErrorHandler } from '@/lib/apiErrorHandler';
+import { jobStageTexts } from '@/lib/sms/job-updates';
+import { defer } from '@/lib/server/defer';
 import { getTenantProfile } from '@/lib/saas/tenant-profile';
 import { customerFacingProposal, hashIp, jobFromAcceptedProposal, proposalViewState, type Proposal } from '@/lib/proposals/proposals';
 
@@ -160,6 +162,8 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
   if (leadRow) {
     await db.from('leads').update({ status: 'won', converted_job_id: jobId, updated_at: acceptedAt }).eq('id', leadRow.id);
   }
+  // They just hired us: the one "want text updates? reply YES" offer (lib/sms/job-updates.ts).
+  if (jobId) defer(jobStageTexts(db, jobId, 'accepted'), 'updates offer');
 
   return NextResponse.json({
     ok: true,

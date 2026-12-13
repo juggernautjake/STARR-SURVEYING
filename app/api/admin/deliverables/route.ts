@@ -14,6 +14,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth, isAdmin } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase';
 import { withErrorHandler } from '@/lib/apiErrorHandler';
+import { jobReadyText } from '@/lib/sms/job-updates';
+import { defer } from '@/lib/server/defer';
 
 const COLS = 'id, job_id, name, kind, revision, state, file_url, sealed_by, sealed_at, seal_number, issued_at, issued_to, delivery_method, delivery_note, received_at, supersedes_id, notes, created_by, created_at';
 
@@ -139,6 +141,9 @@ export const PATCH = withErrorHandler(async (req: NextRequest) => {
       .select(COLS)
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Issued = ready for the customer: the "your survey is ready" text, once per job.
+    const jobId = (data as { job_id?: string | null } | null)?.job_id;
+    if (jobId) defer(jobReadyText(supabaseAdmin, jobId), 'job ready text');
     return NextResponse.json({ deliverable: data });
   }
 

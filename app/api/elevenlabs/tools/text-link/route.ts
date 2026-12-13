@@ -7,7 +7,8 @@
 //
 // PUBLIC BY DESIGN: the `t` token (derived from TWILIO_AUTH_TOKEN) is the credential.
 import { NextResponse } from 'next/server';
-import { sendSMSViaTwilio } from '@/lib/saas/notifications/sms';
+import { supabaseAdmin } from '@/lib/supabase';
+import { sendCustomerText } from '@/lib/sms/customer-texts';
 import { callerLinkText, pickTextNumber, validToolsToken } from '@/lib/receptionist/agent-tools';
 import { textableCaller } from '@/lib/receptionist/phone-texts';
 
@@ -26,11 +27,20 @@ export async function POST(request: Request): Promise<Response> {
   if (!to || !textableCaller(to)) {
     return NextResponse.json({ sent: false, result: 'Not sent: there is no mobile number to text. Ask for the best number, or take the details by voice.' });
   }
-  const ok = await sendSMSViaTwilio({ to, body: callerLinkText(body.purpose) }).catch(() => false);
-  console.log(`[tools/text-link] ${ok ? 'sent' : 'failed'} to ...${to.slice(-4)}`);
-  return NextResponse.json(ok
-    ? { sent: true, result: `Sent to the number ending ${to.slice(-4)}. Tell the caller the text is on its way and they can fill it in whenever suits them.` }
-    : { sent: false, result: 'Not sent (texting failed). Carry on and take what you can by voice.' });
+  // Through the customer-text rules (lib/sms/customer-texts.ts): never to a number that replied STOP,
+  // and once per number per day, however many times the tool is called.
+  const r = await sendCustomerText(supabaseAdmin, {
+    phone: to, kind: 'caller-link', body: callerLinkText(body.purpose), ignoreQuietHours: true,
+    dedupeKey: `caller-link:${to}:${new Date().toISOString().slice(0, 10)}`,
+  });
+  console.log(`[tools/text-link] ${r.status}${r.reason ? ` (${r.reason})` : ''} to ...${to.slice(-4)}`);
+  if (r.status === 'sent' || r.status === 'duplicate') {
+    return NextResponse.json({ sent: true, result: `Sent to the number ending ${to.slice(-4)}. Tell the caller the text is on its way and they can fill it in whenever suits them.` });
+  }
+  if (r.status === 'skipped' && /opted out/.test(r.reason ?? '')) {
+    return NextResponse.json({ sent: false, result: 'Not sent: this number has opted out of texts. Do not mention texting again; take the details by voice.' });
+  }
+  return NextResponse.json({ sent: false, result: 'Not sent (texting failed). Carry on and take what you can by voice.' });
 }
 
 export async function GET(): Promise<Response> {
