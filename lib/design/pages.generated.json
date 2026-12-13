@@ -1,9 +1,9 @@
 {
   "generatedBy": "scripts/generate-page-inventory.mjs",
   "note": "Every page.tsx under app/. Regenerate after adding a route; do not hand-edit.",
-  "count": 227,
+  "count": 228,
   "byArea": {
-    "public": 13,
+    "public": 14,
     "admin": 198,
     "customer": 5,
     "platform": 9,
@@ -1365,6 +1365,12 @@
       "area": "auth",
       "dynamic": false,
       "file": "app/signup"
+    },
+    {
+      "route": "/terms",
+      "area": "public",
+      "dynamic": false,
+      "file": "app/terms"
     },
     {
       "route": "/ux-harness",

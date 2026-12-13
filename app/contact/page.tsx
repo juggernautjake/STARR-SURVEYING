@@ -446,7 +446,9 @@ export default function ContactPage(): React.ReactElement {
                     />
                     <span>
                       Text me updates about this request at the number above. Message and data rates may apply.
-                      Message frequency varies. Reply STOP to opt out, HELP for help.
+                      Message frequency varies. Reply STOP to opt out, HELP for help. See our{' '}
+                      <a href="/terms#sms" target="_blank" rel="noopener">Terms</a> and{' '}
+                      <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.
                     </span>
                   </label>
                 </div>

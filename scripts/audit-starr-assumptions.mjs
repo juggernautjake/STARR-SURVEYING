@@ -136,6 +136,7 @@ const CORRECT_FOREVER = [
   // policy that does not say whose policy it is. It sits beside app/about and app/contact, which
   // have always been here.
   { prefix: 'app/privacy', bucket: 'own-site', why: 'the firm’s own privacy policy — a legal document naming the data controller' },
+  { prefix: 'app/terms', bucket: 'own-site', why: 'the firm’s own terms & SMS program terms — a legal document naming the operator (Twilio toll-free verification requires it)' },
   // A host allow-list gating the firm's OWN Google Ads conversion tag to its own production domain.
   // Every other file in app/components/* that names the site is already here; this was the only one
   // missed, and it arrived after the list was written.
