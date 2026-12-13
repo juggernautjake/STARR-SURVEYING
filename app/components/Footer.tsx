@@ -74,6 +74,8 @@ const Footer = (): React.ReactElement => {
     // the site, and the Ads API design document cites this URL. It is a footer link on every page
     // for that reason as much as for the ordinary one.
     { href: '/privacy', label: 'Privacy Policy' },
+    // Twilio toll-free verification requires a Terms & Conditions URL with the SMS program terms.
+    { href: '/terms', label: 'Terms' },
   ];
 
   const contactInfo: ContactInfo[] = [
