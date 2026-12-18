@@ -16,12 +16,14 @@ export default function LayoutShell({ children }: { children: React.ReactNode })
   // The hidden /dnd D&D platform owns its own chrome (Hextech DM UI +
   // full-viewport bespoke character sheets) — no marketing header/footer.
   const isDnd = pathname.startsWith('/dnd');
+  // The owner's private check-in link (app/check-in) is a working form, not a marketing page.
+  const isCheckIn = pathname.startsWith('/check-in');
 
   // Marketing Header + Footer are intentionally suppressed on the
   // admin shell, the operator console, and the bare auth pages —
   // each of those owns its own chrome (AdminLayoutClient /
   // PlatformLayoutClient / etc.).
-  if (isAdmin || isPlatform || isAuthPage || isCadHarness || isUxHarness) {
+  if (isAdmin || isPlatform || isAuthPage || isCadHarness || isUxHarness || isCheckIn) {
     return <>{children}</>;
   }
 
