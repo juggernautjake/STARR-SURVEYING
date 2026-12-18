@@ -263,7 +263,7 @@ export async function notifyOwners(
   o: CallOutcome,
   deps: {
     send?: typeof sendSMSViaTwilio;
-    email?: (subject: string, text: string) => Promise<boolean>;
+    email?: (subject: string, text: string, opts?: { replyTo?: string | null }) => Promise<boolean>;
     inApp?: (o: CallOutcome, opts?: { reviseOnly?: boolean }) => Promise<number>;
     env?: Record<string, string | undefined>;
     /** Has an email already gone out about this call? Injected so the gate can be tested. */
@@ -350,7 +350,9 @@ export async function notifyOwners(
   }
   let emailed = false;
   try {
-    emailed = await (deps.email ?? emailOffice)(emailSubject(o), text);
+    const facts = mergedFacts(o);
+    const routing = replyRouting(facts.email, o.from);
+    emailed = await (deps.email ?? emailOffice)(emailSubject(o), `${routing.note}\n\n${text}`, { replyTo: routing.replyTo });
   } catch (err) {
     console.error('[receptionist] owner email threw:', err);
   }
@@ -492,7 +494,31 @@ export async function mailUnnotifiedCalls(
  * deliberately did not set. In production a missing key is a misconfiguration, and the log names
  * the variable so whoever reads it knows what to set rather than only that something broke.
  */
-export async function emailOffice(subject: string, text: string): Promise<boolean> {
+/** A plain address we can hand to Resend as reply_to: one @, no spaces, no angle brackets. */
+export function replyAddress(raw: string | null | undefined): string | null {
+  const v = (raw ?? '').trim();
+  return /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/.test(v) ? v : null;
+}
+
+/**
+ * Where a reply to the office copy of a call should go.
+ *
+ * ── REPLIES USED TO VANISH ────────────────────────────────────────────────────────────────────
+ *
+ * The office copy went out From noreply@ with no Reply-To, so Hank pressing Reply on an Ellie
+ * email answered noreply@ and the customer never heard a word. Michael Hayes's $1,050 quote
+ * (2026-10-29) was lost exactly that way. Now: the caller's email when Ellie took one, so Reply
+ * reaches the customer; otherwise the office inbox, never the no-reply address. The body says
+ * which, so nobody assumes a reply reached a customer who left no email.
+ */
+export function replyRouting(customerEmail: string | null | undefined, phone?: string | null): { replyTo: string; note: string } {
+  const email = replyAddress(customerEmail);
+  if (email) return { replyTo: email, note: `Replying to this email goes to the caller (${email}).` };
+  const call = phone ? ` Call them at ${formatUsPhone(phone)}.` : '';
+  return { replyTo: EMAIL, note: `This caller gave no email address, so replying to this email does NOT reach them; it comes back to the office.${call}` };
+}
+
+export async function emailOffice(subject: string, text: string, opts: { replyTo?: string | null } = {}): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key || key === 'your_resend_api_key') {
     if (process.env.NODE_ENV === 'production') {
@@ -503,7 +529,7 @@ export async function emailOffice(subject: string, text: string): Promise<boolea
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: `${BUSINESS_NAME} <noreply@${EMAIL.split('@')[1]}>`, to: [EMAIL], subject, text }),
+    body: JSON.stringify({ from: `${BUSINESS_NAME} <noreply@${EMAIL.split('@')[1]}>`, to: [EMAIL], reply_to: replyAddress(opts.replyTo) ?? EMAIL, subject, text }),
   });
   if (!res.ok) {
     // The body carries Resend's reason — a blocked domain, an unverified sender — and without it
