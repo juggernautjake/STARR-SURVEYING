@@ -1,9 +1,9 @@
 {
   "generatedBy": "scripts/generate-page-inventory.mjs",
   "note": "Every page.tsx under app/. Regenerate after adding a route; do not hand-edit.",
-  "count": 228,
+  "count": 229,
   "byArea": {
-    "public": 14,
+    "public": 15,
     "admin": 198,
     "customer": 5,
     "platform": 9,
@@ -1221,6 +1221,12 @@
       "area": "public",
       "dynamic": true,
       "file": "app/change-order/[token]"
+    },
+    {
+      "route": "/check-in/[token]",
+      "area": "public",
+      "dynamic": true,
+      "file": "app/check-in/[token]"
     },
     {
       "route": "/contact",
