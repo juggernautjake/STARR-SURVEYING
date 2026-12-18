@@ -169,8 +169,8 @@ export default function CheckInPage() {
     );
   }
 
-  if (loadError) return <main className="ci"><style>{CSS}</style><div className="wrap" style={{ padding: 40 }}><h1>Check-in</h1><p>{loadError}</p></div></main>;
-  if (!list) return <main className="ci"><style>{CSS}</style><div className="wrap" style={{ padding: 40 }}><p>Loading today&apos;s list…</p></div></main>;
+  if (loadError) return <main className="ci"><style dangerouslySetInnerHTML={{ __html: CSS }} /><div className="wrap" style={{ padding: 40 }}><h1>Check-in</h1><p>{loadError}</p></div></main>;
+  if (!list) return <main className="ci"><style dangerouslySetInnerHTML={{ __html: CSS }} /><div className="wrap" style={{ padding: 40 }}><p>Loading today&apos;s list…</p></div></main>;
 
   const n = list.items.length;
   const done = list.items.filter((i) => answered(answers[i.id])).length;
@@ -178,7 +178,7 @@ export default function CheckInPage() {
 
   return (
     <main className="ci">
-      <style>{CSS}</style>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <header className="top"><div className="wrap">
         <h1>Starr jobs: what I need from you</h1>
         <p className="sub">Sent {list.sent}. {list.through}</p>
@@ -247,12 +247,14 @@ const CSS = `
 .ci .wrap{max-width:900px;margin:0 auto;padding:0 16px}
 .ci .top{background:var(--sky);color:#10223a;padding:28px 0 24px}
 .ci h1{font-size:clamp(30px,6vw,46px)}
-.ci .sub{margin:8px 0 0;font-size:18px}
+.ci .sub{margin:8px 0 0;font-size:18px;color:#10223a}
+.ci .top h1{color:#10223a}
 .ci .prog{margin-top:18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-weight:600}
 .ci .bar{flex:1 1 220px;height:14px;background:#ffffff99;border-radius:7px;overflow:hidden}
 .ci .bar i{display:block;height:100%;background:var(--org);transition:width .3s}
 .ci .howto,.ci .warn,.ci .foot{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:20px 0 0}
-.ci .howto ol{margin:6px 0 8px;padding-left:22px}
+.ci .howto ol{margin:6px 0 8px;padding-left:22px;list-style:decimal}
+.ci .howto li{display:list-item}
 .ci .warn{border-left:5px solid var(--org)}
 .ci .nav{display:flex;gap:8px;overflow-x:auto;padding:14px 0 4px}
 .ci .nav a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:20px;font-size:15px}
