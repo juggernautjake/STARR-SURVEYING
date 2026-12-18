@@ -124,6 +124,7 @@ const INTENTIONALLY_PUBLIC = new Map([
   // allow-list rather than `select('*')` minus a few columns, so the next internal column added to
   // one of these tables is private by default.
   ['app/api/public/proposal/[token]/route.ts', 'a customer reads and accepts their own proposal — the token is the credential, and acceptance is append-only evidence'],
+  ['app/api/public/check-in/[token]/route.ts', 'the owner\'s daily job check-in — the 256-bit link token is the credential; writes are limited to answers for jobs already on that list'],
   ['app/api/public/portal/[token]/route.ts', 'a customer sees ONE job — scoped to the job rather than the customer, so a link forwarded to a lender or title company does not disclose every job they have ever had'],
   ['app/api/public/change-order/[token]/route.ts', 'a customer approves or declines one change order — the token is the credential'],
 

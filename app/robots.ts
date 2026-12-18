@@ -41,6 +41,7 @@ export default function robots(): MetadataRoute.Robots {
           // invoice or shared record to whoever searched.
           '/pay/',
           '/share/',
+          '/check-in/',
           // Internal tooling that is of no use to a searcher and should not compete with the
           // service pages for relevance.
           '/ux-harness',
