@@ -18,6 +18,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseUnscoped } from '@/lib/supabase';
 import { withErrorHandler } from '@/lib/apiErrorHandler';
 import { getTenantProfile } from '@/lib/saas/tenant-profile';
+import { filesUnlocked, gateDeliverableFiles, gateDeliverablesByUnlockedIds, LOCKED_REASON } from '@/lib/payments/portal-gate';
+import { buildPaymentContext, unlockedDeliverableIds, type StageLike } from '@/lib/payments/delivery-stages';
 
 const db = supabaseUnscoped;
 
@@ -51,7 +53,7 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
   // guesses were close.
   if (!grant) return NextResponse.json({ error: 'This link is no longer valid. Please contact us for a new one.' }, { status: 404 });
 
-  const [job, phaseRows, deliverables, invoices, changeOrders] = await Promise.all([
+  const [job, phaseRows, deliverables, invoices, changeOrders, postPayment, stagesRes] = await Promise.all([
     db.from('jobs')
       // Allow-list. No `quote_amount`, no `final_amount`, no `notes`, no `lead_rpls_email`, no
       // `instructions` — the last two are internal crew direction and would be read as promises.
@@ -62,7 +64,7 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     db.from('deliverables')
       // Only what has actually been issued. A draft plat is not a document the customer has, and
       // showing it invites a call asking for it.
-      .select('id, name, kind, revision, state, file_url, issued_at, sealed_at')
+      .select('id, name, kind, revision, state, file_url, issued_at, sealed_at, stage_id')
       .eq('job_id', grant.job_id)
       .in('state', ['issued', 'final'])
       .order('issued_at', { ascending: false }),
@@ -78,6 +80,14 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
       .eq('job_id', grant.job_id)
       .in('status', ['sent', 'approved', 'declined'])
       .order('number'),
+    // Has the post-payment flow released this job's files? (lib/payments/post-payment-run.ts)
+    db.from('job_post_payment').select('released_at').eq('job_id', grant.job_id).maybeSingle(),
+    // Delivery stages, if this job uses them (seed 686). When present, each deliverable is gated by its
+    // own stage rather than by the whole-job rule.
+    db.from('delivery_stages')
+      .select('id, gate_type, gate_invoice_id, gate_amount_cents, gate_percent, released_at')
+      .eq('job_id', grant.job_id)
+      .order('position'),
   ]);
 
   const jobRow = job.data as { stage: string | null } & Record<string, unknown> | null;
@@ -94,6 +104,37 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
 
   const firm = await getTenantProfile(grant.org_id);
 
+  // Pay, then download. Two modes:
+  //
+  //  · Staged job (seed 686): each deliverable is gated by its own delivery stage. Computed live from
+  //    the stages + the job's invoices/payments, so the portal is right even before the webhook runs.
+  //  · Whole-job (the default): files unlock when the post-payment flow released them, or when nothing
+  //    is owed (all invoices paid, or none).
+  //
+  // Either way a locked row keeps its name/status/seal date and only loses its `file_url`.
+  const stages = (stagesRes.data ?? []) as StageLike[];
+  const invoiceRows = (invoices.data ?? []) as Array<{ id: string; status: string | null; total_cents?: number | null }>;
+  const deliverableRows = (deliverables.data ?? []) as Array<{ id: string; file_url?: string | null; state?: string | null; stage_id?: string | null }>;
+
+  let gatedDeliverables: Array<{ locked: boolean } & Record<string, unknown>>;
+  let unlocked: boolean;
+  if (stages.length > 0) {
+    // One extra read, staged jobs only: the cleared payments behind the amount/% gates.
+    const invoiceIds = invoiceRows.map((i) => i.id);
+    const { data: paymentRows } = invoiceIds.length
+      ? await db.from('payments').select('invoice_id, amount_cents, refunded_cents, status').in('invoice_id', invoiceIds)
+      : { data: [] as unknown[] };
+    const ctx = buildPaymentContext(invoiceRows, (paymentRows as Array<{ invoice_id: string | null; amount_cents: number | null; refunded_cents: number | null; status: string | null }> | null) ?? []);
+    const unlockedIds = unlockedDeliverableIds(deliverableRows, stages, ctx);
+    gatedDeliverables = gateDeliverablesByUnlockedIds(deliverableRows, unlockedIds) as typeof gatedDeliverables;
+    // The banner flag means "everything shown is unlocked".
+    unlocked = deliverableRows.every((d) => unlockedIds.has(d.id));
+  } else {
+    const releasedAt = (postPayment.data as { released_at: string | null } | null)?.released_at ?? null;
+    unlocked = filesUnlocked(releasedAt, invoiceRows);
+    gatedDeliverables = gateDeliverableFiles(deliverableRows, unlocked) as typeof gatedDeliverables;
+  }
+
   // Seen. Fire-and-forget: a failed counter must never stop a customer reading their own job, and
   // awaiting it would put a write on the critical path of every page view.
   void db.from('customer_portal_access').update({
@@ -108,7 +149,9 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     // than leaking `on_hold`.
     phase,
     issuedTo: { name: grant.issued_to_name, email: grant.issued_to_email },
-    deliverables: deliverables.data ?? [],
+    deliverables: gatedDeliverables,
+    filesUnlocked: unlocked,
+    filesLockedReason: unlocked ? null : LOCKED_REASON,
     invoices: invoices.data ?? [],
     changeOrders: changeOrders.data ?? [],
     firm: {

@@ -59,6 +59,7 @@ import { exportJobPdf } from '../../components/jobs/jobPdf';
 import JobChecklist from '../../components/jobs/JobChecklist';
 import JobQuoteBuilder from '../../components/jobs/JobQuoteBuilder';
 import JobMoneyPanel from '../../components/jobs/JobMoneyPanel';
+import JobDeliveryPanel from '../../components/jobs/JobDeliveryPanel';
 import JobTimeTracker from '../../components/jobs/JobTimeTracker';
 import FieldWorkView from '../../components/jobs/FieldWorkView';
 import type { FieldPoint, JobContext } from '../../components/jobs/FieldWorkView';
@@ -1067,6 +1068,7 @@ export default function JobDetailPage() {
                   editable={true}
                   onUpdateQuote={(val) => { void saveField('quote_amount', String(val)); }}
                 />
+                {isAdmin && <JobDeliveryPanel jobId={jobId} />}
                 {isAdmin && (
                   <div className="jh__card">
                     <div className="jh__section-head">

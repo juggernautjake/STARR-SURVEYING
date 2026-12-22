@@ -23,12 +23,13 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import { FileText, Banknote, Inbox, Tags, FilePlus } from 'lucide-react';
+import { FileText, Banknote, Inbox, Tags, FilePlus, Truck } from 'lucide-react';
 
 import { usePortalTabs, type PortalSpec } from '@/lib/admin/portal/usePortalTabs';
 import InvoicesTab from './_tabs/InvoicesTab';
 import CollectionsTab from './_tabs/CollectionsTab';
 import IncomingTab from './_tabs/IncomingTab';
+import ToDeliverTab from './_tabs/ToDeliverTab';
 import CategoriesTab from './_tabs/CategoriesTab';
 import './InvoicingPortal.css';
 
@@ -41,6 +42,7 @@ const PORTAL: PortalSpec = {
     // `/admin/receivables` was ['admin','developer'] — see the header.
     { id: 'collections', label: 'Collections', icon: Banknote, hint: 'What is overdue, by how long, and who owes it.', roles: ['admin', 'developer'] },
     { id: 'incoming', label: 'Incoming', icon: Inbox, hint: 'Payments that arrived and have not been matched to an invoice yet.', roles: MONEY_IN as never },
+    { id: 'to-deliver', label: 'To deliver', icon: Truck, hint: 'Paid jobs that still need the office to file, record, mail, or deliver.', roles: MONEY_IN as never },
     { id: 'categories', label: 'Categories', icon: Tags, hint: 'The line items invoices are built from.', roles: MONEY_IN as never },
   ],
   defaultTab: 'invoices',
@@ -104,6 +106,7 @@ export default function InvoicingPortal() {
         {active === 'invoices' && <InvoicesTab />}
         {active === 'collections' && <CollectionsTab />}
         {active === 'incoming' && <IncomingTab />}
+        {active === 'to-deliver' && <ToDeliverTab />}
         {active === 'categories' && <CategoriesTab />}
       </div>
     </div>
