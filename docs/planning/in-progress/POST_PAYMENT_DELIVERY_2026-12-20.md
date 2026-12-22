@@ -109,3 +109,32 @@ onInvoicePaid(client, invoiceId)   // idempotent; keyed on the job, safe to run 
 ## Open for Hank
 - Confirm the default mode per `survey_type` and the task list per type (the two maps in slice 1).
 - Confirm "only sealed/final files release to the customer" (built in as the hard guard).
+
+---
+
+## Extension 2026-12-21 — staged, configurable delivery (Jacob)
+
+Jacob: "Delivery can be staged based on payment, and we can deliver goods regardless of payment
+status. A project may have multiple parts paid in multiple parts — an up-front payment then a final
+payment. Set it up any way we want or need." Decided: organise by **delivery stages** (a named group
+of a job's deliverables with ONE payment gate), and support every trigger type.
+
+- **seed 686** — `delivery_stages` (name, position, gate_type, gate_* fields, tasks[], notify_customer,
+  released_at/by) + `deliverables.stage_id`. A job with no stages keeps the seed-685 whole-job default.
+- **gate types** — `immediate` (deliver regardless of payment), `invoice_paid` (deposit/final/milestone
+  invoices), `amount_paid`, `percent_paid`, `full_payment`, `manual`.
+- **lib/payments/delivery-stages.ts** (pure): buildPaymentContext, isGateSatisfied, unlockedDeliverableIds.
+- **orchestrator** (post-payment-run.ts): onInvoicePaid is stage-aware — on a staged job it evaluates
+  every unreleased stage against the live payment context and releases those whose gate is satisfied
+  (runs on PARTIAL payments too, for amount/% gates). `releaseStageNow` is the manual / "Release now".
+- **portal** gates each deliverable by its own stage, computed live.
+- **webhook + clear route** now call the engine on any succeeded payment (paid OR partial), not only
+  paid-in-full.
+- **API** — GET/POST `/api/admin/jobs/[id]/delivery-stages`, PATCH/DELETE `/api/admin/delivery-stages/[id]`,
+  POST `.../[id]/release`, and deliverables PATCH `action:'assign'`.
+- **UI** — JobDeliveryPanel in the job's Financial tab: add/edit/remove stages, assign files, Release now.
+- Bundle-gated `office` (api-bundle-gate); also classified the seed-685 `post-payment-tasks` group.
+
+Open: seed 686 (and 685) not yet applied to any DB. "Held" stage (gate satisfied before a file is
+sealed) shows in the portal immediately once sealed; the proactive "ready" text fires on the next
+payment/seal event.

@@ -17,7 +17,7 @@ import { withErrorHandler } from '@/lib/apiErrorHandler';
 import { jobReadyText } from '@/lib/sms/job-updates';
 import { defer } from '@/lib/server/defer';
 
-const COLS = 'id, job_id, name, kind, revision, state, file_url, sealed_by, sealed_at, seal_number, issued_at, issued_to, delivery_method, delivery_note, received_at, supersedes_id, notes, created_by, created_at';
+const COLS = 'id, job_id, name, kind, revision, state, file_url, sealed_by, sealed_at, seal_number, issued_at, issued_to, delivery_method, delivery_note, received_at, supersedes_id, stage_id, notes, created_by, created_at';
 
 export const GET = withErrorHandler(async (req: NextRequest) => {
   const session = await auth();
@@ -147,6 +147,21 @@ export const PATCH = withErrorHandler(async (req: NextRequest) => {
     return NextResponse.json({ deliverable: data });
   }
 
+  if (action === 'assign') {
+    // Put this deliverable in a delivery stage (or clear it with stage_id: null). The stage decides
+    // when the file releases to the customer — see lib/payments/delivery-stages.ts and seed 686.
+    const stageId = body.stage_id == null ? null : String(body.stage_id);
+    const { data, error } = await supabaseAdmin
+      .from('deliverables')
+      .update({ stage_id: stageId, updated_at: now })
+      .eq('id', id)
+      .select(COLS)
+      .single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return NextResponse.json({ error: 'Not found.' }, { status: 404 });
+    return NextResponse.json({ deliverable: data });
+  }
+
   if (action === 'receive') {
     // Proof of receipt, kept separate from `issued_at` rather than conflated with it — sending and
     // arriving are different events and only one of them is evidence.
@@ -160,5 +175,5 @@ export const PATCH = withErrorHandler(async (req: NextRequest) => {
     return NextResponse.json({ deliverable: data });
   }
 
-  return NextResponse.json({ error: "action must be 'issue', 'seal' or 'receive'." }, { status: 400 });
+  return NextResponse.json({ error: "action must be 'issue', 'seal', 'receive' or 'assign'." }, { status: 400 });
 });

@@ -175,10 +175,11 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
     })
     .eq('id', invoice.id);
 
-  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): once this cash/check/
-  // Venmo payment tips the invoice to paid, release the sealed files and/or open the office's
-  // county-filing / mail tasks. Idempotent and never throws — the receipt below still goes out.
-  if (nextStatus === 'paid') {
+  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): this cash/check/Venmo
+  // payment landed, so run the delivery engine. For a staged job it releases whichever stage this
+  // payment's gate satisfied (so it runs on a PARTIAL too, not only paid-in-full); for a job without
+  // stages it keeps the whole-job rule (release on 'paid'). Idempotent; the receipt below still goes out.
+  if (nextStatus === 'paid' || nextStatus === 'partial') {
     await onInvoicePaid(supabaseAdmin, invoice.id);
   }
 

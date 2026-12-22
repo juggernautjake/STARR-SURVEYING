@@ -54,3 +54,18 @@ export function gateDeliverableFiles<T extends { file_url?: string | null }>(
     unlocked ? { ...d, locked: false } : { ...d, file_url: null, locked: true },
   );
 }
+
+/**
+ * The staged version of the gate: each deliverable is unlocked or locked on its own, by whether its
+ * id is in `unlockedIds` (computed from the job's delivery stages — see delivery-stages.ts). A locked
+ * row keeps its name/status/dates but loses its `file_url`, exactly like the whole-job gate. Used when
+ * a job HAS delivery stages; jobs with none keep using `gateDeliverableFiles`.
+ */
+export function gateDeliverablesByUnlockedIds<T extends { id: string; file_url?: string | null }>(
+  deliverables: ReadonlyArray<T> | null | undefined,
+  unlockedIds: ReadonlySet<string>,
+): Array<T & { locked: boolean }> {
+  return (deliverables ?? []).map((d) =>
+    unlockedIds.has(d.id) ? { ...d, locked: false } : { ...d, file_url: null, locked: true },
+  );
+}

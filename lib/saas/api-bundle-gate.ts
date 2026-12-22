@@ -193,6 +193,13 @@ export const API_GROUP_GATES: Record<string, { bundle: BundleId | null; reason: 
   // for what is one workflow.
   'proposals': { bundle: 'office', reason: 'Proposals are the office product.' },
   'deliverables': { bundle: 'office', reason: 'Document control is the office product.' },
+  // Staged, payment-gated delivery (seed 686): when each part of a job releases to the customer. Same
+  // bundle as deliverables and the payment spine — it is the office product, and named rather than
+  // derived because it hangs off a job but is one invoicing workflow.
+  'delivery-stages': { bundle: 'office', reason: 'Staged payment-gated delivery is the office product.' },
+  // The "Paid — needs action" office queue (seed 685): file with the county, record, mail, deliver,
+  // once a job is paid. Office product, same as the deliverables and payments it closes out.
+  'post-payment-tasks': { bundle: 'office', reason: 'The post-payment office queue is the office product.' },
   'change-orders': { bundle: 'office', reason: 'Change orders are the office product.' },
   'ar-aging': { bundle: 'office', reason: 'Receivables are the office product.' },
   // F1b / F2b, classified 2026-08-04 — the guard caught both the day after they shipped, which is

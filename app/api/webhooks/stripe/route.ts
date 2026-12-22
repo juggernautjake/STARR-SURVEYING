@@ -496,10 +496,12 @@ async function handleInvoiceIntent(paymentIntent: Record<string, unknown>, outco
   const inv = await rederiveInvoice(invoiceId);
   console.log(`[Webhook] invoice ${invoiceId} → ${inv?.status ?? '?'} (intent ${key.external_intent_id} ${outcome})`);
 
-  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): once paid, release the
-  // sealed files to the customer and/or open the office's county-filing / mail tasks. Idempotent and
-  // never throws, so a later retry is harmless and a hiccup here never loses the payment above.
-  if (inv && inv.status === 'paid') {
+  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): a payment landed, so run
+  // the delivery engine. For a job with delivery stages it releases whichever stage this payment's gate
+  // satisfied (a deposit, a milestone %, paid-in-full), which is why it runs on a PARTIAL too, not only
+  // when the invoice is paid in full. For a job without stages it keeps the whole-job rule: release on
+  // 'paid', no-op otherwise. Idempotent and never throws, so a retry is harmless.
+  if (inv && outcome === 'succeeded' && (inv.status === 'paid' || inv.status === 'partial')) {
     await onInvoicePaid(supabaseAdmin, invoiceId);
   }
 
