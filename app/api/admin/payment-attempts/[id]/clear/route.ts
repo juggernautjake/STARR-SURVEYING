@@ -37,6 +37,7 @@ import { firmForOrg } from '@/lib/payments/firm';
 import { getTenantProfile } from '@/lib/saas/tenant-profile';
 import { outboundIdentity } from '@/lib/email/sender';
 import { buildInvoicePayLink } from '@/lib/payments/invoice-number';
+import { onInvoicePaid } from '@/lib/payments/post-payment-run';
 
 export const POST = withErrorHandler(async (req: NextRequest) => {
   const session = await auth();
@@ -173,6 +174,13 @@ export const POST = withErrorHandler(async (req: NextRequest) => {
       paid_at: nextStatus === 'paid' ? (invoice.paid_at ?? new Date().toISOString()) : null,
     })
     .eq('id', invoice.id);
+
+  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): once this cash/check/
+  // Venmo payment tips the invoice to paid, release the sealed files and/or open the office's
+  // county-filing / mail tasks. Idempotent and never throws — the receipt below still goes out.
+  if (nextStatus === 'paid') {
+    await onInvoicePaid(supabaseAdmin, invoice.id);
+  }
 
   // Fire the receipt email when we have somewhere to send it.
   const recipient = (attempt.payer_email ?? invoice.customer_email ?? '').trim();

@@ -44,6 +44,7 @@ import {
 } from '@/lib/payments/stripe-lifecycle';
 import { sendEmailViaResend } from '@/lib/saas/notifications/email';
 import { getTenantProfile } from '@/lib/saas/tenant-profile';
+import { onInvoicePaid } from '@/lib/payments/post-payment-run';
 
 // Idempotent — runs on first webhook hit then short-circuits.
 // The notifications service needs to know about its events before
@@ -494,6 +495,13 @@ async function handleInvoiceIntent(paymentIntent: Record<string, unknown>, outco
 
   const inv = await rederiveInvoice(invoiceId);
   console.log(`[Webhook] invoice ${invoiceId} → ${inv?.status ?? '?'} (intent ${key.external_intent_id} ${outcome})`);
+
+  // Post-payment delivery (docs/planning/.../POST_PAYMENT_DELIVERY_2026-12-20): once paid, release the
+  // sealed files to the customer and/or open the office's county-filing / mail tasks. Idempotent and
+  // never throws, so a later retry is harmless and a hiccup here never loses the payment above.
+  if (inv && inv.status === 'paid') {
+    await onInvoicePaid(supabaseAdmin, invoiceId);
+  }
 
   if (bounced && inv) {
     await tellOffice(inv.org_id, `Bank payment failed — invoice ${inv.invoice_number}`, [

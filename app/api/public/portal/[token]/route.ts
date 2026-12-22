@@ -18,6 +18,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseUnscoped } from '@/lib/supabase';
 import { withErrorHandler } from '@/lib/apiErrorHandler';
 import { getTenantProfile } from '@/lib/saas/tenant-profile';
+import { filesUnlocked, gateDeliverableFiles, LOCKED_REASON } from '@/lib/payments/portal-gate';
 
 const db = supabaseUnscoped;
 
@@ -51,7 +52,7 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
   // guesses were close.
   if (!grant) return NextResponse.json({ error: 'This link is no longer valid. Please contact us for a new one.' }, { status: 404 });
 
-  const [job, phaseRows, deliverables, invoices, changeOrders] = await Promise.all([
+  const [job, phaseRows, deliverables, invoices, changeOrders, postPayment] = await Promise.all([
     db.from('jobs')
       // Allow-list. No `quote_amount`, no `final_amount`, no `notes`, no `lead_rpls_email`, no
       // `instructions` — the last two are internal crew direction and would be read as promises.
@@ -78,6 +79,8 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
       .eq('job_id', grant.job_id)
       .in('status', ['sent', 'approved', 'declined'])
       .order('number'),
+    // Has the post-payment flow released this job's files? (lib/payments/post-payment-run.ts)
+    db.from('job_post_payment').select('released_at').eq('job_id', grant.job_id).maybeSingle(),
   ]);
 
   const jobRow = job.data as { stage: string | null } & Record<string, unknown> | null;
@@ -94,6 +97,16 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
 
   const firm = await getTenantProfile(grant.org_id);
 
+  // Pay, then download. Files unlock when the post-payment flow released them, or when nothing is owed
+  // (all invoices paid, or none). Until then the customer sees the sealed document exists — name,
+  // status, seal date — but its `file_url` is withheld. See lib/payments/portal-gate.ts.
+  const releasedAt = (postPayment.data as { released_at: string | null } | null)?.released_at ?? null;
+  const unlocked = filesUnlocked(releasedAt, (invoices.data ?? []) as Array<{ status: string | null }>);
+  const gatedDeliverables = gateDeliverableFiles(
+    (deliverables.data ?? []) as Array<{ file_url?: string | null }>,
+    unlocked,
+  );
+
   // Seen. Fire-and-forget: a failed counter must never stop a customer reading their own job, and
   // awaiting it would put a write on the critical path of every page view.
   void db.from('customer_portal_access').update({
@@ -108,7 +121,9 @@ export const GET = withErrorHandler(async (req: NextRequest) => {
     // than leaking `on_hold`.
     phase,
     issuedTo: { name: grant.issued_to_name, email: grant.issued_to_email },
-    deliverables: deliverables.data ?? [],
+    deliverables: gatedDeliverables,
+    filesUnlocked: unlocked,
+    filesLockedReason: unlocked ? null : LOCKED_REASON,
     invoices: invoices.data ?? [],
     changeOrders: changeOrders.data ?? [],
     firm: {

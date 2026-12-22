@@ -201,6 +201,10 @@
           "label": "Incoming"
         },
         {
+          "id": "to-deliver",
+          "label": "To deliver"
+        },
+        {
           "id": "categories",
           "label": "Categories"
         }
