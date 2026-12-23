@@ -39,6 +39,9 @@ const OPT: Record<string, [string, Q[]]> = {
   declined_them: ['Customer cancelled or went elsewhere', []],
   dont_know: ['Not sure, I need to check', []],
   jacob_handle: ['Jacob, please handle this', [['what', 'text', 'What should Jacob do?']]],
+  same_customer: ['Same customer — combine them', []],
+  diff_customer: ['Two different customers — keep separate', []],
+  cust_unsure: ['Not sure — I need to check', []],
 };
 const SECS: [string, string, string][] = [
   ['now', "Jobs we're committed to", 'Confirmed jobs, or jobs where you gave a date in writing.'],
@@ -47,6 +50,7 @@ const SECS: [string, string, string][] = [
   ['new', 'New leads, no quote yet', 'People waiting to hear from you.'],
   ['unknown', "I don't know what happened", 'Older jobs with no answer in the mail.'],
   ['pay', 'Payment check', "Delivered jobs where payment isn't confirmed."],
+  ['custs', 'Customer records to sort out', "Possible duplicate or mixed-up customer records. Tell me if each is the same customer or two different people, so the files and history stay clean."],
 ];
 const KIND: Record<string, string> = { email: 'Email', call: 'Recorded call', text: 'Text', draft: 'Unsent draft' };
 
