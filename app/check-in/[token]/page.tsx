@@ -12,12 +12,21 @@ import { useParams } from 'next/navigation';
 type Kind = 'email' | 'call' | 'text' | 'draft';
 interface Event { d: string; k: Kind; who: string; t: string; link?: string }
 interface Ask { id: string; label: string; type: 'choice' | 'text' | 'number' | 'date'; choices?: string[] }
+interface Check { id: string; label: string; done?: boolean }
 interface Item {
   id: string; sec: string; title: string; where: string; status: string; due?: string; late?: boolean;
   tl?: Event[]; q: string; opts: string[]; ask?: Ask[];
+  // Phase 1 (stage tracker): where the job is, who we're waiting on, the open items to tick,
+  // and the leads.json id this maps to (for later two-way sync). All optional + backward-compatible:
+  // an older list with none of these still renders exactly as before.
+  stage?: string; waiting?: string; checklist?: Check[]; lead?: string;
 }
 interface List { round?: string; sent?: string; through?: string; warning?: string; items: Item[] }
-interface Answer { choice?: string; label?: string; f?: Record<string, string>; note?: string; at?: string; savedAt?: string }
+interface Track { mode: 'keep' | 'snooze' | 'done'; days?: number }
+interface Answer {
+  choice?: string; label?: string; f?: Record<string, string>; note?: string; at?: string; savedAt?: string;
+  stage?: string; waiting?: string; checks?: Record<string, boolean>; track?: Track;
+}
 
 type Q = [key: string, type: Ask['type'], label: string, choices?: string[]];
 const OPT: Record<string, [string, Q[]]> = {
@@ -50,6 +59,21 @@ const SECS: [string, string, string][] = [
 ];
 const KIND: Record<string, string> = { email: 'Email', call: 'Recorded call', text: 'Text', draft: 'Unsent draft' };
 
+// The internal job pipeline. Tapping a stage sets "where it is now"; every earlier stage is treated
+// as done (shown ticked), so the pipeline doubles as the progress checklist. Order matters.
+const STAGES: [string, string][] = [
+  ['lead', 'New lead'], ['quoted', 'Quote sent'], ['accepted', 'Accepted'], ['scheduled', 'Scheduled'],
+  ['field', 'Field done'], ['drafting', 'Drafting'], ['delivered', 'Delivered'], ['invoiced', 'Invoiced'],
+  ['paid', 'Paid'], ['closed', 'Closed'],
+];
+const STLABEL: Record<string, string> = Object.fromEntries(STAGES);
+const stageIdx = (s?: string) => STAGES.findIndex(([k]) => k === s);
+// Who the ball is with — the one field that decides whether a job needs a reminder at all.
+const WAITING: [string, string][] = [
+  ['us', 'Us'], ['customer', 'The customer'], ['title', 'Title / lender'], ['decision', 'Your call'],
+];
+const WLABEL: Record<string, string> = Object.fromEntries(WAITING);
+
 function linkFor(l?: string) {
   if (!l) return null;
   const i = l.indexOf(':');
@@ -58,7 +82,11 @@ function linkFor(l?: string) {
   if (t === 'call') return <a href={`/admin/calls?search=${encodeURIComponent(q)}`} target="_blank" rel="noopener noreferrer">Listen to the call (Starr admin): “{q}”</a>;
   return null;
 }
-const answered = (a?: Answer) => !!(a && (a.choice || (a.note && a.note.trim())));
+const answered = (a?: Answer) => !!(a && (
+  a.choice || a.stage || a.waiting || a.track ||
+  (a.checks && Object.values(a.checks).some(Boolean)) ||
+  (a.note && a.note.trim())
+));
 const when = (iso?: string) => iso ? new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 
 export default function CheckInPage() {
@@ -134,6 +162,12 @@ export default function CheckInPage() {
       const a = answers[it.id];
       if (!answered(a)) return null;
       const lines = [`${it.title} (${it.where})`];
+      if (a!.stage) lines.push('  Stage: ' + (STLABEL[a!.stage] ?? a!.stage));
+      if (a!.waiting) lines.push('  Waiting on: ' + (WLABEL[a!.waiting] ?? a!.waiting));
+      if (a!.checks && it.checklist) {
+        const ticked = it.checklist.filter((c) => a!.checks![c.id]).map((c) => c.label);
+        if (ticked.length) lines.push('  Done: ' + ticked.join(', '));
+      }
       if (a!.choice) lines.push('  Answer: ' + OPT[a!.choice]?.[0]);
       for (const [k, v] of Object.entries(a!.f ?? {})) {
         if (!v) continue;
@@ -143,6 +177,8 @@ export default function CheckInPage() {
         lines.push(`  ${label ?? key}: ${v}`);
       }
       if (a!.note) lines.push('  Notes: ' + a!.note);
+      if (a!.track) lines.push('  Reminders: ' + (a!.track.mode === 'done' ? 'Done — take it off the list'
+        : a!.track.mode === 'snooze' ? `Snooze ${a!.track.days ?? 3} days` : 'Keep on the list'));
       return lines.join('\n');
     }).filter(Boolean).join('\n\n');
   }
@@ -203,6 +239,9 @@ export default function CheckInPage() {
             {list.items.filter((i) => i.sec === sid).map((it) => {
               const a = answers[it.id] ?? {};
               const fu = a.choice ? OPT[a.choice]?.[1] ?? [] : [];
+              const si = stageIdx(a.stage ?? it.stage);
+              const curWait = a.waiting ?? it.waiting;
+              const trk = a.track?.mode;
               return (
                 <article key={it.id} className={`card${answered(a) ? ' done' : ''}`}>
                   <div className="head"><div><h3>{it.title}</h3><p className="where">{it.where}</p></div>
@@ -211,6 +250,37 @@ export default function CheckInPage() {
                   {!!it.tl?.length && <ul className="tl">{it.tl.map((e, i) => (
                     <li key={i}><span className="d">{e.d}</span><div><div className="who">{KIND[e.k] ?? e.k} · {e.who}</div><div>{e.t}</div>{linkFor(e.link)}</div></li>
                   ))}</ul>}
+
+                  <div className="prg"><span className="lab">Where is this now? Tap the stage it&apos;s reached.</span>
+                    <div className="pipe">{STAGES.map(([k, l], i) => (
+                      <button type="button" key={k}
+                        className={i === si ? 'on' : i < si ? 'past' : ''}
+                        aria-pressed={i === si}
+                        onClick={() => update(it.id, (x) => ({ ...x, stage: k }))}>{l}</button>
+                    ))}</div>
+                  </div>
+
+                  <div className="prg"><span className="lab">Who are we waiting on?</span>
+                    <div className="wait">{WAITING.map(([k, l]) => (
+                      <button type="button" key={k} className={curWait === k ? 'on' : ''} aria-pressed={curWait === k}
+                        onClick={() => update(it.id, (x) => ({ ...x, waiting: k }))}>{l}</button>
+                    ))}</div>
+                  </div>
+
+                  {!!it.checklist?.length && (
+                    <div className="prg"><span className="lab">What&apos;s left? Tap each one that&apos;s done.</span>
+                      <div className="cl">{it.checklist.map((c) => {
+                        const on = a.checks?.[c.id] ?? c.done ?? false;
+                        return (
+                          <label key={c.id} className={on ? 'on' : ''}>
+                            <input type="checkbox" checked={on}
+                              onChange={() => update(it.id, (x) => ({ ...x, checks: { ...x.checks, [c.id]: !on } }))} />{c.label}
+                          </label>
+                        );
+                      })}</div>
+                    </div>
+                  )}
+
                   <p className="q">{it.q}</p>
                   {(it.ask ?? []).map((q) => field(it.id, 'ask', [q.id, q.type, q.label, q.choices]))}
                   <div className="opts" style={{ marginTop: it.ask?.length ? 12 : 0 }}>
@@ -222,6 +292,18 @@ export default function CheckInPage() {
                   <label className="f note"><span>Your notes (optional)</span>
                     <textarea value={a.note ?? ''} onChange={(e) => update(it.id, (x) => ({ ...x, note: e.target.value }))} />
                   </label>
+
+                  <div className="trk"><span className="lab">Keep this on my follow-up list?</span>
+                    <div className="trkb">
+                      <button type="button" className={trk === 'keep' ? 'on' : ''} aria-pressed={trk === 'keep'}
+                        onClick={() => update(it.id, (x) => ({ ...x, track: { mode: 'keep' } }))}>Keep it on</button>
+                      <button type="button" className={trk === 'snooze' ? 'on' : ''} aria-pressed={trk === 'snooze'}
+                        onClick={() => update(it.id, (x) => ({ ...x, track: { mode: 'snooze', days: x.track?.days ?? 3 } }))}>Snooze a few days</button>
+                      <button type="button" className={trk === 'done' ? 'on done' : ''} aria-pressed={trk === 'done'}
+                        onClick={() => update(it.id, (x) => ({ ...x, track: { mode: 'done' } }))}>Done — take it off</button>
+                    </div>
+                  </div>
+
                   <div className="st">{state[it.id] ?? (a.savedAt ? `Saved ${when(a.savedAt)}` : '')}</div>
                 </article>
               );
@@ -281,6 +363,21 @@ const CSS = `
 .ci .opts input,.ci .ch input{width:20px;height:20px;accent-color:var(--org)}
 .ci .opts label:has(input:checked),.ci .ch label:has(input:checked){border-color:var(--org);background:rgba(255,122,26,.12)}
 .ci .fu{margin:12px 0 0;padding:12px 14px;border-left:4px solid var(--sky);display:grid;gap:12px}
+.ci .prg{margin:14px 0 0}
+.ci .lab{display:block;font-weight:600;font-size:15px;color:var(--mute);margin-bottom:7px}
+.ci .pipe{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.ci .pipe button{flex:none;font:600 14px Inter,system-ui,sans-serif;min-height:40px;padding:6px 12px;border:2px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);cursor:pointer}
+.ci .pipe button.past{border-color:var(--ok);color:var(--ok)}
+.ci .pipe button.past::before{content:"✓ "}
+.ci .pipe button.on{border-color:var(--org);background:var(--org);color:#fff}
+.ci .wait,.ci .cl,.ci .trkb{display:flex;flex-wrap:wrap;gap:8px}
+.ci .wait button,.ci .trkb button{font:600 15px Inter,system-ui,sans-serif;min-height:44px;padding:8px 14px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+.ci .wait button.on,.ci .trkb button.on{border-color:var(--org);background:rgba(255,122,26,.12)}
+.ci .trkb button.on.done{border-color:var(--ok);background:rgba(15,122,67,.14);color:var(--ok)}
+.ci .cl label{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:2px solid var(--line);border-radius:10px;cursor:pointer;font-size:16px}
+.ci .cl label.on{border-color:var(--ok);background:rgba(15,122,67,.1)}
+.ci .cl input{width:20px;height:20px;accent-color:var(--ok)}
+.ci .trk{margin:16px 0 0;padding-top:14px;border-top:1px dashed var(--line)}
 .ci .f{display:block}
 .ci .f>span{display:block;font-weight:600;margin-bottom:6px;font-size:16px}
 .ci input[type=text],.ci input[type=number],.ci input[type=date],.ci textarea{font:16px Inter,system-ui,sans-serif;padding:10px 12px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;max-width:420px}
