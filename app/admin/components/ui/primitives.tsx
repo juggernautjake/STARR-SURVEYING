@@ -273,6 +273,14 @@ export function StatPill({ children, tone = 'neutral', title }: StatPillProps) {
 }
 
 // ── EmptyState ──────────────────────────────────────────────────────────────────────────────────
+//
+// ONE empty state (2026-12-24). The admin already had a blessed default — `.admin-empty` in
+// AdminLayout.css: a themed dashed card used by ~42 screens. This component renders THAT markup
+// rather than a second look of its own, so adopting `<EmptyState/>` on a raw `.admin-empty` screen
+// is a zero-visual-change swap and there is exactly one empty-state definition in the repo. The
+// classes live in AdminLayout.css (not primitives.css) on purpose: duplicating them here would be a
+// second declaration of the same class, which `one-design-system.test.ts` forbids. The kit is
+// admin-only and AdminLayout.css loads on every admin route, so the styles are always present.
 
 export interface EmptyStateProps {
   title: React.ReactNode;
@@ -284,11 +292,11 @@ export interface EmptyStateProps {
 
 export function EmptyState({ title, body, icon, action }: EmptyStateProps) {
   return (
-    <div className="rui-empty">
-      {icon !== undefined && <div className="rui-empty__icon" aria-hidden="true">{icon}</div>}
-      <div className="rui-empty__title">{title}</div>
-      {body !== undefined && <div className="rui-empty__body">{body}</div>}
-      {action !== undefined && <div className="rui-empty__action">{action}</div>}
+    <div className="admin-empty">
+      {icon !== undefined && <div className="admin-empty__icon" aria-hidden="true">{icon}</div>}
+      <div className="admin-empty__title">{title}</div>
+      {body !== undefined && <div className="admin-empty__desc">{body}</div>}
+      {action}
     </div>
   );
 }

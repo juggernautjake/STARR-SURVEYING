@@ -246,37 +246,9 @@
 
 /* ── EmptyState ────────────────────────────────────────────────────────── */
 
-.rui-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 2rem 1rem;
-  text-align: center;
-  color: var(--theme-fg-muted, #6B7280);
-}
-
-.rui-empty__icon {
-  font-size: 1.6rem;
-  line-height: 1;
-  opacity: 0.7;
-}
-
-.rui-empty__title {
-  font-weight: 600;
-  font-size: 0.92rem;
-  color: var(--theme-fg-primary, #1F2937);
-}
-
-.rui-empty__body {
-  max-width: 46ch;
-  font-size: 0.82rem;
-  line-height: 1.5;
-}
-
-.rui-empty__action {
-  margin-top: 0.5rem;
-}
+/* No empty-state CSS here on purpose. EmptyState renders the shared `.admin-empty` (AdminLayout.css)
+ * — the one blessed empty state used across admin — so there is a single definition and adopting the
+ * component is a zero-visual-change swap. See the EmptyState note in primitives.tsx. */
 
 /* ── LoadingState / ErrorState (Phase E2) ──────────────────────────────────
  * Measured across the seven research tabs: five loading treatments, six error
