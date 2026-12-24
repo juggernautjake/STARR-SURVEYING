@@ -552,7 +552,7 @@ describe('the research portal uses the THEMED half of the status pair', () => {
   const FILES = [
     'app/admin/research/components/CountyNote.css',
     'app/admin/research/components/ScopeNotice.css',
-    'app/admin/research/components/ui/primitives.css',
+    'app/admin/components/ui/primitives.css',
     'app/admin/research/components/VerificationPanel.tsx',
     'app/admin/research/_tabs/PortalWatchPanel.tsx',
     'app/admin/styles/AdminResearch.css',

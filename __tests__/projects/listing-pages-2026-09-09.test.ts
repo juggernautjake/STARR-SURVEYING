@@ -131,7 +131,7 @@ describe('both pages share the frame and read as siblings', () => {
     expect(readSource(RESEARCH)).toContain("import '../../components/listing/Listing.css'");
   });
   it('every class either page renders is defined in the shared sheet', () => {
-    const css = readSource(SHEET) + readSource('app/admin/research/components/ui/primitives.css');
+    const css = readSource(SHEET) + readSource('app/admin/components/ui/primitives.css');
     const defined = new Set([...css.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]));
     for (const f of [PROJECTS, RESEARCH, CONTROLS]) {
       const src = readSource(f);

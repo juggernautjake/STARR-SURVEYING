@@ -29,7 +29,7 @@ import {
   SegmentedTabs,
   StatPill,
   Toggle,
-} from '@/app/admin/research/components/ui';
+} from '@/app/admin/components/ui';
 
 const html = (el: React.ReactElement) => ReactDOMServer.renderToStaticMarkup(el);
 
@@ -132,9 +132,9 @@ describe('EmptyState', () => {
 
 describe('every class these render is defined beside them', () => {
   const ROOT = process.cwd();
-  const UI = path.join(ROOT, 'app/admin/research/components/ui');
+  const UI = path.join(ROOT, 'app/admin/components/ui');
   const css = fs.readFileSync(path.join(UI, 'primitives.css'), 'utf8');
-  const tsx = fs.readFileSync(path.join(UI, 'index.tsx'), 'utf8');
+  const tsx = fs.readFileSync(path.join(UI, 'primitives.tsx'), 'utf8');
 
   it('finds a plausible number of rendered classes — a broken scan passes everything', () => {
     const rendered = [...tsx.matchAll(/rui-[a-z-]+(?:__[a-z-]+)?(?:--[a-z-]+)?/g)].map((m) => m[0]);

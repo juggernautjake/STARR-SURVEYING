@@ -23,7 +23,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { nextTabIndex } from '../../app/admin/research/components/ui/index';
+import { nextTabIndex } from '../../app/admin/components/ui';
 
 describe('arrow keys move selection', () => {
   it('right and down go forward', () => {
@@ -82,7 +82,7 @@ describe('the wiring the resolver cannot cover', () => {
   // focus-follows-selection have no extractable logic to test — they are one attribute and one
   // .focus() call.
   const src = fs.readFileSync(
-    path.join(process.cwd(), 'app/admin/research/components/ui/index.tsx'),
+    path.join(process.cwd(), 'app/admin/components/ui/primitives.tsx'),
     'utf8',
   );
 
@@ -103,7 +103,7 @@ describe('the wiring the resolver cannot cover', () => {
 
 describe('every focusable primitive draws a visible ring', () => {
   const css = fs.readFileSync(
-    path.join(process.cwd(), 'app/admin/research/components/ui/primitives.css'),
+    path.join(process.cwd(), 'app/admin/components/ui/primitives.css'),
     'utf8',
   );
 
