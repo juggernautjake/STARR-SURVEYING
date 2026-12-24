@@ -25,6 +25,17 @@
   --lab-dark-border:  #2D2D44;
   --lab-dark-text:    #D1D5DB;
   --lab-mono:         'Fira Code', 'Cascadia Code', 'Consolas', monospace;
+
+  /* Light-theme page-chrome palette (the counterparts to --lab-dark-* above).
+   * READ since the dependency-graph panel shipped (Phase 6) but never DEFINED,
+   * so its search box, file list and panels rendered with no colour at all —
+   * var(--lab-bg)/surface/border/text resolved to the invalid value. Added
+   * 2026-12-24 with the admin light values, matching this file's own static
+   * palette convention rather than the themed --color-* tokens. */
+  --lab-bg:           #F9FAFB;
+  --lab-surface:      #FFFFFF;
+  --lab-border:       #E5E7EB;
+  --lab-text:         #1F2937;
 }
 
 /* ── Testing Lab Page ──────────────────────────────────────────────────────── */
