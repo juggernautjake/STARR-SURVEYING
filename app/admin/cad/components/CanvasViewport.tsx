@@ -92,7 +92,33 @@ import {
 } from '@/lib/cad/geometry/image';
 import { generateId } from '@/lib/cad/types';
 import type { ImageGeometry } from '@/lib/cad/types';
-import type { Feature, Point2D, BoundingBox, FeatureType, TextLabel, CircleGeometry, EllipseGeometry, ArcGeometry, SplineGeometry } from '@/lib/cad/types';
+import type { Feature, Point2D, BoundingBox, FeatureType, TextLabel, CircleGeometry, EllipseGeometry, ArcGeometry, SplineGeometry, ToolType } from '@/lib/cad/types';
+// Forge tool-sequencing (A2): the registry-declared "what happens after one op".
+import { resolveToolEnd } from '@/lib/cad/tools/tool-end';
+
+/**
+ * Forge tool-sequencing (A2) — apply the ONE end-of-operation decision.
+ *
+ * Whether a tool releases back to SELECT after one operation or stays active for the
+ * next used to be a literal choice copied into each completion handler, and it had
+ * drifted (MOVE repeated, the other transforms did not; the click path and the
+ * command-bar path disagreed). The decision now lives as the `modality` field on each
+ * Tool Spec (lib/cad/tools/registry.ts); `resolveToolEnd` reads it and layers on the
+ * one runtime modifier the table can't hold — copy mode, which keeps a transform
+ * active so the surveyor can chain more copies.
+ *
+ * When the decision is "release," this switches to SELECT. When it is "repeat"/"stay,"
+ * it calls the handler's own `repeat` cleanup unchanged — so each tool keeps the exact
+ * re-arm it already had (and copy mode, which `setTool` preserves but `resetToolState`
+ * drops, is never disturbed on a chaining path).
+ */
+function applyToolEnd(tool: ToolType, opts: { copyMode?: boolean; repeat: () => void }): void {
+  if (resolveToolEnd(tool, { copyMode: opts.copyMode }) === 'DEACTIVATE') {
+    useToolStore.getState().setTool('SELECT');
+  } else {
+    opts.repeat();
+  }
+}
 import { DEFAULT_FEATURE_STYLE, SNAP_INDICATOR_STYLES, SNAP_TYPE_LABELS, MIN_ZOOM, MAX_ZOOM, DEFAULT_DISPLAY_PREFERENCES, DEFAULT_LAYER_DISPLAY_PREFERENCES } from '@/lib/cad/constants';
 import { PAPER_DIMENSIONS } from '@/lib/cad/templates/types';
 import { useTemplateStore } from '@/lib/cad/store/template-store';
@@ -10781,7 +10807,11 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
               return [{ type: 'MODIFY_FEATURE' as const, data: { id, before: f, after: newF } }];
             });
             if (ops.length > 0) useUndoStore.getState().pushUndo(makeBatchEntry('Move', ops));
-            useToolStore.getState().resetToolState();
+            // MOVE is one-shot (no copy option): release to SELECT after the move.
+            applyToolEnd('MOVE', {
+              copyMode: toolState.copyMode,
+              repeat: () => useToolStore.getState().resetToolState(),
+            });
           }
           break;
         }
@@ -11039,7 +11069,12 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
               });
               if (ops.length > 0) useUndoStore.getState().pushUndo(makeBatchEntry('Mirror', ops));
             }
-            useToolStore.getState().clearDrawingPoints();
+            // One-shot normally; in copy mode it chains (keep the clones selected and
+            // the tool armed), matching ROTATE/SCALE copy behaviour.
+            applyToolEnd('MIRROR', {
+              copyMode: toolState.copyMode,
+              repeat: () => useToolStore.getState().clearDrawingPoints(),
+            });
           }
           break;
         }
@@ -11055,6 +11090,8 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
             break;
           }
           flipSelectionByDirection(toolState.flipDirection, toolState.copyMode);
+          // One-shot; chains when the copy option is on (stay active, nothing to re-arm).
+          applyToolEnd('FLIP', { copyMode: toolState.copyMode, repeat: () => {} });
           break;
         }
 
@@ -11068,6 +11105,8 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
             break;
           }
           invertSelection(worldPt, toolState.copyMode);
+          // One-shot; chains when the copy option is on (stay active, nothing to re-arm).
+          applyToolEnd('INVERT', { copyMode: toolState.copyMode, repeat: () => {} });
           break;
         }
 
@@ -11075,6 +11114,12 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
           // ARRAY: click commits using the current mode +
           // parameters from the toolbar. Auto-selects the
           // clicked feature when the selection is empty.
+          //
+          // Forge A2 note: the Tool Spec registry models ARRAY as one-shot, but ARRAY
+          // is intentionally NOT routed through applyToolEnd here. Its re-arm (polar
+          // centre reset below) is a deliberate "build another array without re-picking
+          // the tool" convenience, not the copy-option chaining the other transforms
+          // have — flipping it to one-shot is a feel decision, held for the live pass.
           if (useSelectionStore.getState().selectedIds.size === 0) {
             const hit = hitTest(sx, sy);
             if (hit) useSelectionStore.getState().select(hit, 'REPLACE');
@@ -13499,7 +13544,11 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
         })
         .filter(Boolean) as { type: 'MODIFY_FEATURE'; data: { id: string; before: Feature; after: Feature } }[];
       if (ops.length > 0) undStore.pushUndo(makeBatchEntry('Rotate', ops));
-      useToolStore.getState().resetToolState();
+      // Match the click path: one-shot unless copy mode is chaining.
+      applyToolEnd('ROTATE', {
+        copyMode: useToolStore.getState().state.copyMode,
+        repeat: () => useToolStore.getState().resetToolState(),
+      });
     };
     const onScale = (e: Event) => {
       const { center, factor } = (e as CustomEvent).detail as {
@@ -13521,7 +13570,11 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
         })
         .filter(Boolean) as { type: 'MODIFY_FEATURE'; data: { id: string; before: Feature; after: Feature } }[];
       if (ops.length > 0) undStore.pushUndo(makeBatchEntry('Scale', ops));
-      useToolStore.getState().resetToolState();
+      // Match the click path: one-shot unless copy mode is chaining.
+      applyToolEnd('SCALE', {
+        copyMode: useToolStore.getState().state.copyMode,
+        repeat: () => useToolStore.getState().resetToolState(),
+      });
     };
     // Command-bar "type a radius" path for DRAW_CIRCLE. Mirrors
     // the second-click branch at line 7875 but uses the typed
