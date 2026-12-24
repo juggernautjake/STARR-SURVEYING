@@ -18,6 +18,7 @@ import UndoRedoButtons from './components/UndoRedoButtons';
 import CommandPalette from './components/CommandPalette';
 import ConfirmDialog, { alertAction } from './components/ConfirmDialog';
 import KeyboardShortcutOverlay from './components/KeyboardShortcutOverlay';
+import ToolReferenceOverlay from './components/ToolReferenceOverlay';
 // cad-multi-error-report-modal Slice 1 — global session-wide
 // error / bug modal. Listens to useErrorReportStore + surfaces
 // every entry with per-row + bulk Copy.
@@ -1925,6 +1926,11 @@ export default function CADLayout() {
           bindings from useHotkeysStore so user customisations
           show with their override key. */}
       <KeyboardShortcutOverlay />
+      {/* Starr Forge step G — the in-app tool reference. Listens for
+          `cad:openToolReference` (view.toolReference action / command
+          palette); renders nothing until opened. Content is generated
+          from the Tool Spec registry so it can't drift from the tools. */}
+      <ToolReferenceOverlay />
       {/* cad-multi-error-report-modal Slice 1 — session-wide error
           / bug modal. Hidden until any code pushes via
           useErrorReportStore.report(...). */}
