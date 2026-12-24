@@ -142,6 +142,37 @@
   --color-info-text:       #175CD3;
   --color-info-surface:    #EFF8FF;
 
+  /* ── Generic colour aliases (design-system unification, 2026-12-24) ──
+   * These short, generic names (`--color-red`, `--color-accent`, …) were
+   * READ in CSS and inline styles but DEFINED NOWHERE. The ones used with
+   * a fallback rendered the fallback and quietly opted out of theming; the
+   * ones used bare (`var(--color-red)` in Header.css, `--color-blue`,
+   * `--color-green`, `--color-white`, `--color-danger`) resolved to an
+   * invalid value and rendered with NO colour at all. Same bug class the
+   * status-border block above documents.
+   *
+   * Each now aliases the canonical token it meant, so there is ONE name
+   * per colour and the accent-family follows the per-tenant theme. Keep
+   * NEW code on the canonical tokens directly (`--theme-accent`,
+   * `--color-brand-red`, `--color-success`); these aliases exist so the
+   * existing references resolve correctly, not as names to reach for.
+   *
+   * NOTE: `--color-brand-navy` (static, ~1100 uses) is still the app's
+   * dominant brand colour and does NOT theme. Reconciling it onto
+   * `--theme-accent` for true white-label is the next unification step
+   * (tracked in docs/admin-styling-contract.md). */
+  --color-accent:      var(--theme-accent, #1D3095);   /* was fallback #2563EB → themeable accent */
+  --color-accent-bg:   #E0E7FF;                         /* light accent tint; TODO: themeable --theme-accent-weak */
+  --color-blue:        var(--theme-accent, #1D3095);   /* "blue" always meant the brand/accent navy */
+  --color-brand-blue:  var(--theme-accent, #1D3095);
+  --color-brand:       var(--color-brand-navy);
+  --color-green:       var(--color-success);
+  --color-red:         var(--color-brand-red);    /* Header.css header background = Starr brand red */
+  --color-danger:      var(--color-error);        /* fill; use --color-error-text for coloured words */
+  --color-surface-alt: var(--color-surface-subtle);
+  --color-text:        var(--color-text-primary);
+  --color-white:       #FFFFFF;
+
   /* ── Customer-facing document surfaces ─────────────────────────────
    * /proposal/[token], /portal/[token], /change-order/[token] — the
    * three pages a CUSTOMER sees, which deliberately do not wear the

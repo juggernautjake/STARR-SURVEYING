@@ -353,3 +353,27 @@ slice.
   color: var(--color-error);
 }
 ```
+
+---
+
+## Two token vocabularies, and which wins (2026-12-24)
+
+The admin ended up with **two** colour vocabularies, and both are in heavy use:
+
+- **`--theme-*`** (14 names, defined in `app/styles/themes.css`) — the **themeable** set. Declared at bare `:root` (the "starr-default" fallback) *and* inside every `[data-theme="…"]` block, so these are what a per-tenant / dark theme actually re-paints. This is the vocabulary that makes **white-label** possible.
+- **`--color-*`** (defined in `app/styles/tokens.css`) — descriptive names (`--color-text-primary`, `--color-brand-navy`, `--color-success`). Some are static values; some (`--color-border`) already wrap a `--theme-*` token.
+
+**The decision:** `--theme-*` is the source of truth for anything that must follow the tenant theme (surfaces, text, borders, accent, status). `--color-*` names are thin, descriptive aliases over it (or static brand/scale values). **New code uses the canonical token directly** — `var(--theme-accent)`, `var(--color-brand-red)`, `var(--color-success)` — not a generic alias.
+
+Generic aliases (`--color-accent`, `--color-blue`, `--color-red`, `--color-green`, `--color-white`, `--color-danger`, …) exist only so existing references resolve; they live in one block in `tokens.css` and should not grow.
+
+### Rule 1 — every `var(--x)` must resolve
+
+A custom property read with **no fallback** and defined **nowhere** resolves to the property's invalid/initial value and renders *nothing* (not a wrong colour — no colour). This is a live bug, not drift. Two shipped surfaces rendered colourless this way until 2026-12-24 (the Starr-red site header in `Header.css`; the Testing Lab dependency-graph panel).
+
+- Enforced by `__tests__/styles/undefined-css-vars.test.ts` (hard zero) and `npm run verify:css-vars`.
+- Fix a failure by **defining** the token in `tokens.css` (alias the canonical token it meant) or giving the read a `var(--x, <fallback>)`. Allowlist only genuinely runtime-set properties, in the script.
+
+### Rule 2 — `var(--theme-*, #hex)` fallbacks must match the token
+
+A `--theme-*` fallback is **required** (see `__tests__/hub/theme-vars-are-adopted.test.ts`), but the fallback hex must equal the token's real `:root` value. Today the same token carries divergent fallbacks (`--theme-fg-primary` is `#0F172A` yet appears as `#1F2937` / `#111827` / `#0F1419`); those are latent landmines and a theming hazard. Normalising them is the next unification step, tracked alongside reconciling the static `--color-brand-navy` (~1100 uses) onto `--theme-accent` for true white-label.
