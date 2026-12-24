@@ -12,7 +12,7 @@ import { LoadingState, EmptyState, ErrorState, SectionHeader, StatPill, Segmente
 | Component | Use it for |
 |---|---|
 | `LoadingState` | A pending fetch. Spinner + label; `aria-live="polite"`. |
-| `EmptyState` | A query that **worked and returned nothing**. Says what would put something there. |
+| `EmptyState` | A query that **worked and returned nothing**. Says what would put something there. Renders the shared `.admin-empty` (the one blessed empty state), so it matches the ~42 screens that use that markup raw — adopting it on one of those is a zero-visual-change swap. |
 | `ErrorState` | A fetch that **failed** — `role="alert"`, shows the server message verbatim, offers retry. Not the same as empty. |
 | `SectionHeader` | A titled section with optional count + action. |
 | `StatPill` | A small status/metric pill (`tone`: neutral/…). |
