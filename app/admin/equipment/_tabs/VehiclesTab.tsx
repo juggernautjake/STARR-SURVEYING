@@ -12,6 +12,7 @@
 'use client';
 
 import { HEIC_ACCEPT } from '@/lib/images/heic-detect';
+import { LoadingState } from '@/app/admin/components/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFileSelection } from '../../components/files/useFileSelection';
 import { FileCheckbox, SelectAllCheckbox, SelectionBar } from '../../components/files/SelectionControls';
@@ -530,7 +531,7 @@ export default function VehiclesPage() {
       ) : null}
 
       {loading && data.length === 0 ? (
-        <div style={styles.empty}>Loading…</div>
+        <LoadingState />
       ) : data.length === 0 ? (
         <div style={styles.empty}>
           No vehicles yet. Tap &ldquo;+ Add vehicle&rdquo; to seed the fleet so

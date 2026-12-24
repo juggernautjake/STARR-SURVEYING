@@ -12,6 +12,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoadingState } from '@/app/admin/components/ui';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 
@@ -241,7 +242,7 @@ export default function TemplatesListPage() {
       ) : null}
 
       {loading && !data ? (
-        <div style={styles.empty}>Loading templates…</div>
+        <LoadingState label="Loading templates…" />
       ) : items.length === 0 ? (
         <div style={styles.empty}>
           No templates match these filters. Click{' '}

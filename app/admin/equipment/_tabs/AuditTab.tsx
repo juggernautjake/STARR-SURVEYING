@@ -12,6 +12,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { LoadingState } from '@/app/admin/components/ui';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
@@ -257,7 +258,7 @@ export default function OverridesAuditPage() {
           </p>
         </>
       ) : loading ? (
-        <div style={styles.empty}>Loading…</div>
+        <LoadingState />
       ) : (
         <div style={styles.empty}>
           Failed to load. Check the error log; refresh.
