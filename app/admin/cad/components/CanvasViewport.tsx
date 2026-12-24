@@ -11090,6 +11090,8 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
             break;
           }
           flipSelectionByDirection(toolState.flipDirection, toolState.copyMode);
+          // One-shot; chains when the copy option is on (stay active, nothing to re-arm).
+          applyToolEnd('FLIP', { copyMode: toolState.copyMode, repeat: () => {} });
           break;
         }
 
@@ -11103,6 +11105,8 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
             break;
           }
           invertSelection(worldPt, toolState.copyMode);
+          // One-shot; chains when the copy option is on (stay active, nothing to re-arm).
+          applyToolEnd('INVERT', { copyMode: toolState.copyMode, repeat: () => {} });
           break;
         }
 
@@ -11110,6 +11114,12 @@ export default function CanvasViewport({ pendingPlaceImageId, onPlaceImageConsum
           // ARRAY: click commits using the current mode +
           // parameters from the toolbar. Auto-selects the
           // clicked feature when the selection is empty.
+          //
+          // Forge A2 note: the Tool Spec registry models ARRAY as one-shot, but ARRAY
+          // is intentionally NOT routed through applyToolEnd here. Its re-arm (polar
+          // centre reset below) is a deliberate "build another array without re-picking
+          // the tool" convenience, not the copy-option chaining the other transforms
+          // have — flipping it to one-shot is a feel decision, held for the live pass.
           if (useSelectionStore.getState().selectedIds.size === 0) {
             const hit = hitTest(sx, sy);
             if (hit) useSelectionStore.getState().select(hit, 'REPLACE');

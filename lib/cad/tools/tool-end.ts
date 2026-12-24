@@ -68,12 +68,16 @@ export function repeatsAfterUse(tool: ToolType): boolean {
 }
 
 /**
- * Transforms whose "Copy" option intentionally keeps the tool active so the surveyor
+ * Transforms with a "Copy" option that, when on, keeps the tool active so the surveyor
  * can chain more copies (the registry models them as one-shot because that is their
  * behaviour WITHOUT the copy option). When copy mode is on, they repeat instead.
+ *
+ * These are exactly the transforms whose commit path takes a `copyMode` flag: ROTATE,
+ * SCALE, MIRROR, FLIP, INVERT. ARRAY is deliberately NOT here — it has no copy toggle
+ * (it always replicates), so its sequencing is not copy-driven.
  */
 const COPY_CHAINING_TRANSFORMS: ReadonlySet<ToolType> = new Set<ToolType>([
-  'ROTATE', 'SCALE', 'MIRROR', 'ARRAY',
+  'ROTATE', 'SCALE', 'MIRROR', 'FLIP', 'INVERT',
 ]);
 
 /**

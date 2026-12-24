@@ -65,8 +65,8 @@ describe('toolEndAction', () => {
     }
   });
 
-  it('copy mode makes the copy-chaining transforms repeat instead of releasing', () => {
-    for (const t of ['ROTATE', 'SCALE', 'MIRROR', 'ARRAY'] as ToolType[]) {
+  it('copy mode makes the copy-option transforms repeat instead of releasing', () => {
+    for (const t of ['ROTATE', 'SCALE', 'MIRROR', 'FLIP', 'INVERT'] as ToolType[]) {
       expect(toolEndAction(t), t).toBe('DEACTIVATE'); // one-shot without the copy option
       expect(resolveToolEnd(t, { copyMode: true }), t).toBe('REPEAT');
     }
@@ -75,6 +75,8 @@ describe('toolEndAction', () => {
   it('copy mode does NOT change tools that have no copy option', () => {
     // MOVE has no Copy option; a stray copyMode flag must not keep it active.
     expect(resolveToolEnd('MOVE', { copyMode: true })).toBe('DEACTIVATE');
+    // ARRAY has no copy toggle (it always replicates); copy mode must not affect it.
+    expect(resolveToolEnd('ARRAY', { copyMode: true })).toBe('DEACTIVATE');
     // COPY already repeats; copy mode is a no-op for it.
     expect(resolveToolEnd('COPY', { copyMode: true })).toBe('REPEAT');
     // Draw + persistent tools are unaffected.
