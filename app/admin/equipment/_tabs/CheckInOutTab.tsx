@@ -10,6 +10,7 @@
 //     consumable usage, notes) in one click.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoadingState } from '@/app/admin/components/ui';
 import Link from 'next/link';
 import {
   ASSIGNED_KINDS, CHECKOUT_CONDITIONS, RETURN_CONDITIONS,
@@ -69,7 +70,7 @@ export default function CheckedOutPage(): React.ReactElement {
       </div>
 
       {error && <p style={styles.error} role="alert">Couldn&rsquo;t load: {error}</p>}
-      {assignments === null && !error && <p>Loading…</p>}
+      {assignments === null && !error && <LoadingState />}
 
       {assignments !== null && assignments.length === 0 && (
         <div style={styles.empty} data-testid="checked-out-empty">
