@@ -298,12 +298,19 @@ the customer-facing "CAD styles"; G is polish/interop.
 
 ---
 
-## 10. Decisions needed from Jacob
-1. **Native-first vs familiarity-first?** Do we polish the **Starr** profile as the flagship and treat
-   Civil3D/Carlson/Trimble as familiarity shims (recommended), or aim for high-fidelity emulation of
-   each (much more work, esp. DWG)?
-2. **Profile persistence:** per-user, per-firm default, or both? (Recommend both — firm sets a default,
-   user can fork.)
-3. **How far on interop now?** DXF-2004 fidelity soon, DWG later? Or is DXF R12 + PDF enough for v1?
-4. **Scope of v1 "CAD styles":** is step F (hotkeys + aliases + terminology + layer standard) enough to
-   call it done for the first firm customer, with description-keys/DXF following?
+## 10. Decisions — LOCKED 2026-12-24 (Jacob: "do what you think is best")
+1. **Native-first.** Polish the **Starr** profile as the flagship; Civil3D/Carlson/Trimble are
+   *familiarity shims* on the same engine (hotkeys/aliases/terminology/layer-standard), not
+   high-fidelity clones. High-fidelity emulation is explicitly out of scope for now.
+2. **Profile persistence = both.** A firm sets a default profile (tenant config); a user may fork and
+   customize it. Persisted to the backend per user, not just `localStorage`.
+3. **Interop:** raise DXF to **2004 fidelity** as mid-term engine work (step G); **DWG is deferred** to
+   its own scoped effort. DXF R12 + sealed PDF is acceptable for the first internal cut.
+4. **v1 "CAD styles" scope = step F** (hotkeys + command aliases + terminology + a seeded layer
+   standard). Description-key tables and DXF-2004 fidelity follow as fast-follows, not v1 blockers.
+
+**Build start:** steps **A** (Tool Spec registry) and **B** (ByLayer fix) proceed now — both are
+foundational and worth doing regardless of the profile work. **Packaging, publishing, and full
+end-to-end testing are a dedicated later phase** (per Jacob 2026-12-24); until then, prefer safe,
+additive, test-guarded increments and keep the riskier canvas-pipeline rewiring (A2+) and render-path
+changes for that testing push, where they can be verified in the running app.
