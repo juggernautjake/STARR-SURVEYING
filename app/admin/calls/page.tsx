@@ -27,6 +27,7 @@ import '../styles/AdminCalls.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Search, X } from 'lucide-react';
+import { LoadingState } from '@/app/admin/components/ui';
 import { usePageError } from '../hooks/usePageError';
 import { searchCalls, matchedFields, type MatchField } from '@/lib/receptionist/call-search';
 import type { PhoneCall } from '@/lib/receptionist/calls';
@@ -248,7 +249,7 @@ export default function CallsPage(): React.ReactElement {
       </div>
 
       {calls === null ? (
-        <p className="call-panel__empty">Loading…</p>
+        <LoadingState />
       ) : shown.length === 0 ? (
         <div className="admin-empty">
           <div className="admin-empty__title">
