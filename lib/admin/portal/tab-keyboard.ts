@@ -29,8 +29,8 @@
  *
  * Pure, and separated from the DOM, because it is the only part of the contract that can be WRONG
  * in an interesting way: the wrap at both ends, and Home/End on a one-tab bar. Moved here from
- * `app/admin/research/components/ui/index.tsx` (Phase F1) when a second consumer appeared; the
- * research primitive re-exports it so its own tests keep pointing at one implementation.
+ * the admin UI kit (`app/admin/components/ui/primitives.tsx`, promoted from the research portal) when
+ * a second consumer appeared; the kit re-exports it so its tests keep pointing at one implementation.
  */
 export function nextTabIndex(key: string, index: number, count: number): number | null {
   if (count <= 0) return null;

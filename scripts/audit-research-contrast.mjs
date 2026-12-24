@@ -28,7 +28,7 @@ const ROOT = process.cwd();
 const SHEETS = [
   'app/admin/styles/AdminResearch.css',
   'app/admin/research/ResearchPortal.css',
-  'app/admin/research/components/ui/primitives.css',
+  'app/admin/components/ui/primitives.css',
 ];
 
 // ── Colour maths ────────────────────────────────────────────────────────────────────────────────

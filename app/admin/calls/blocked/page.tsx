@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ShieldBan, ShieldCheck, Plus, RotateCcw, Phone, AlertTriangle } from 'lucide-react';
 import { usePageError } from '../../hooks/usePageError';
+import { LoadingState, EmptyState } from '@/app/admin/components/ui';
 
 interface Rule {
   id: string;
@@ -251,13 +252,13 @@ export default function BlockedCallsPage() {
       )}
 
       {loading ? (
-        <p className="blocked-empty">Loading…</p>
+        <LoadingState label="Loading the block list…" />
       ) : (
         <>
           <section className="blocked-section">
             <h2 className="blocked-section__title"><ShieldBan size={15} aria-hidden="true" /> Blocked</h2>
             {active.length === 0
-              ? <p className="blocked-empty">Nothing is blocked. Numbers you block here stop reaching the phone immediately.</p>
+              ? <EmptyState title="Nothing is blocked" body="Numbers you block here stop reaching the phone immediately." />
               : <ul className="blocked-list">{active.map((r) => <Row key={r.id} rule={r} />)}</ul>}
           </section>
 

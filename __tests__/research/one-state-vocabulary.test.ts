@@ -73,7 +73,7 @@ describe('the tabs in this slice use the shared vocabulary', () => {
   it('an error state always distinguishes itself from an empty one', () => {
     // ErrorState carries role="alert"; EmptyState deliberately carries nothing. An empty list is
     // not an interruption, and announcing it as one trains people to ignore the ones that are.
-    const ui = read('app/admin/research/components/ui/index.tsx');
+    const ui = read('app/admin/components/ui/primitives.tsx');
     const errorBlock = ui.slice(ui.indexOf('export function ErrorState'));
     expect(errorBlock.slice(0, 400)).toContain('role="alert"');
 
@@ -110,7 +110,7 @@ describe('the tabs in this slice use the shared vocabulary', () => {
 });
 
 describe('the primitives are honest about motion and overflow', () => {
-  const css = read('app/admin/research/components/ui/primitives.css');
+  const css = read('app/admin/components/ui/primitives.css');
 
   it('the spinner stops for prefers-reduced-motion', () => {
     // Some readers cannot use a spinner and some are made unwell by one. The label carries the

@@ -48,7 +48,7 @@ const SHEETS = [
   'app/admin/styles/AdminMessaging.css', 'app/admin/styles/AdminDiscussions.css',
   'app/admin/styles/AdminAssistant.css', 'app/admin/styles/AdminResearch.css',
   'app/admin/components/AddressAutocomplete.css',
-  'app/admin/research/components/ui/primitives.css',
+  'app/admin/components/ui/primitives.css',
   // `/admin/research/start` — the job's "Research this Property" screen and its file picker
   // (2026-09-21). Both are imported by the components that render these classes, so they load on
   // the route exactly as the sheets above do. Listed here rather than raising the baseline: the
