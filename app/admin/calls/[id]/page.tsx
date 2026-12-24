@@ -4,6 +4,7 @@ import '../../styles/AdminCalls.css';
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { LoadingState } from '@/app/admin/components/ui';
 import { usePageError } from '../../hooks/usePageError';
 import type { PhoneCall } from '@/lib/receptionist/calls';
 import type { RegistryEntry } from '@/lib/receptionist/registry';
@@ -51,7 +52,7 @@ export default function CallPage(): React.ReactElement {
     } finally { setBusy(null); }
   }
 
-  if (!call) return <p className="call-panel__empty">Loading…</p>;
+  if (!call) return <LoadingState />;
   const a = call.analysis;
   const started = new Date(call.started_at);
 
