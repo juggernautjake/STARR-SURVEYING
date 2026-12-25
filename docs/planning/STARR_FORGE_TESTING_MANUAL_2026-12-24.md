@@ -62,6 +62,7 @@ default layers to draw on.
 | #720 | Profile-apply resolver | Pure logic to apply a CAD profile | 🧪 |
 | #721 | ByLayer style primitive | The fix shape for "features ignore their layer colour" | 🧪 |
 | #722 | Layer-standard apply resolver | Pure logic to add the survey standard to a drawing | 🧪 |
+| #724 | Apply survey standard (UI + store) | "Apply survey standard" button in the Layers panel | ✅ |
 
 ---
 
@@ -252,18 +253,27 @@ store (aliases + overrides) and terminology.
 4. Switch back to **Starr** → aliases/terms revert.
 5. Confirm your *custom* keybindings aren't clobbered by the switch.
 
-### 2.2 🔜 "Apply Starr layer standard" action/button — consumes #715 + #722
+### 2.2 ✅ BUILT (PR #724) — "Apply survey standard" button — consumes #715 + #722
 
-**Build:** a button (Layers panel or Format menu) that calls
-`resolveLayerStandardApplication(currentLayers, currentGroups)` and adds the returned
-missing layers/groups to the drawing. Also optionally seed it into **File → New**.
-**Risk:** low — strictly additive; the resolver never mutates or removes existing layers.
-**How you'll test it:**
-1. New drawing → open the Layers panel → note the current layers.
-2. Click **Apply Starr layer standard**.
-3. **Expected:** the ~26 survey layers appear; every layer you already had is still there,
-   unchanged, in its original order; nothing is duplicated.
-4. Click it **again** → **Expected:** nothing changes (already present → skipped).
+**Built this session.** A `applySurveyLayerStandard` drawing-store action (strictly
+additive — appends only ids the drawing doesn't already have, so it can never overwrite,
+recolour, reorder or drop an existing layer) and an **"Apply survey standard"** button in
+the **Layers-panel footer** (next to "New Layer"). It confirms first, applies, then reports
+what it added. Undo reverts it. 7 tests (5 real store-behaviour + 2 wiring); full CAD suite
+green. Branch `feat/forge-apply-layer-standard-ui`, stacked on #722.
+
+**Test it by hand** (needs #724's stack checked out — see Part 4):
+1. New drawing → make sure the **Layers panel** is open (View → Show Layer Panel). Note the
+   current layers (a fresh drawing has Survey Info + Layer 1).
+2. Click **Apply survey standard** in the panel footer → confirm the dialog.
+3. **Expected:** the survey drafting layers appear (boundary, easements, topo, utilities,
+   annotation, …) grouped; **Survey Info** and **Layer 1** are still there, unchanged, in
+   their original leading position; nothing is duplicated. A summary says how many were
+   added.
+4. Click it **again** → **Expected:** "Every standard layer is already in this drawing —
+   nothing was added."
+5. Press **Undo** (Ctrl+Z) after an apply → the added layers go away.
+6. **Edge:** rename/recolour an existing layer, then Apply → your edited layer is untouched.
 
 ### 2.3 🔜 ByLayer fix — the real colour bug — consumes #721
 
@@ -333,7 +343,7 @@ Stacks (merge base **before** child):
 - #714 → **#717** `feat/forge-wire-modality` (transform sequencing)
 - #714 → **#716** `feat/forge-cad-profiles` → **#720** `feat/forge-profile-apply`
 - #714 → **#718** `feat/forge-command-reference` → **#719** `feat/forge-tool-reference-ui`
-- #715 → **#722** `feat/forge-layer-standard-apply`
+- #715 → **#722** `feat/forge-layer-standard-apply` → **#724** `feat/forge-apply-layer-standard-ui` (Apply survey standard button — check this one out to test 2.2)
 
 **Suggested testing path without merging:** check out the **top** branch of each stack to
 test that feature with its base included — e.g. `git checkout feat/forge-tool-reference-ui`
