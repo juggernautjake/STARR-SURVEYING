@@ -19,6 +19,7 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
 const OVERLAY = read('app/admin/cad/components/ToolReferenceOverlay.tsx');
 const USE_HOTKEYS = read('app/admin/cad/hooks/useHotkeys.ts');
 const CAD_LAYOUT = read('app/admin/cad/CADLayout.tsx');
+const MENU_BAR = read('app/admin/cad/components/MenuBar.tsx');
 
 describe('Tool Reference overlay wiring (step G)', () => {
   it('renders from the generated command reference, not a hand-written list', () => {
@@ -39,13 +40,22 @@ describe('Tool Reference overlay wiring (step G)', () => {
     expect(DEFAULT_ACTIONS_BY_ID.has('view.toolReference')).toBe(true);
     const action = DEFAULT_ACTIONS_BY_ID.get('view.toolReference')!;
     expect(action.label).toBeTruthy();
-    // Unbound by default (reachable via the command palette) — no hotkey conflict.
+    // Unbound by default (opened from the Help menu) — no hotkey conflict. A user can
+    // still assign a key to it in Settings; see the Help > Tool Reference menu entry.
     expect(action.defaultKey).toBe('');
   });
 
   it('the hotkey handler dispatches the open event for that action', () => {
     expect(USE_HOTKEYS).toMatch(/case 'view\.toolReference':/);
     expect(USE_HOTKEYS).toMatch(/new CustomEvent\('cad:openToolReference'\)/);
+  });
+
+  it('the Help menu exposes a Tool Reference entry that opens the overlay', () => {
+    // Without a discoverable entry point the overlay was unreachable (the action ships
+    // unbound). The Help menu item dispatches the same open event the hotkey does.
+    expect(MENU_BAR).toMatch(/label: 'Tool Reference…'/);
+    const entry = MENU_BAR.slice(MENU_BAR.indexOf("label: 'Tool Reference…'"));
+    expect(entry.slice(0, 200)).toMatch(/new CustomEvent\('cad:openToolReference'\)/);
   });
 
   it('CADLayout mounts the overlay', () => {
