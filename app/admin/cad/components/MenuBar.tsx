@@ -1793,6 +1793,11 @@ export default function MenuBar({ onOpenImport, onOpenAIDrawing, onToggleTravers
         { label: 'Settings & Preferences…', action: () => { window.dispatchEvent(new CustomEvent('cad:openSettings')); setOpenMenu(null); } },
         { separator: true },
         { label: 'Keyboard Shortcuts…', action: () => { setShowShortcuts(true); setOpenMenu(null); } },
+        // forge-tool-reference — the ToolReferenceOverlay (mounted in CADLayout) listens for this
+        // event. Without a menu entry the overlay was unreachable: its `view.toolReference` action
+        // ships unbound (defaultKey ''), so only a user-assigned hotkey could open it. This makes
+        // "what does every tool do / does it repeat / what's its key" discoverable from the Help menu.
+        { label: 'Tool Reference…', action: () => { window.dispatchEvent(new CustomEvent('cad:openToolReference')); setOpenMenu(null); } },
         { label: 'About Starr CAD', action: () => void alertAction({ title: 'Starr CAD', message: 'Starr CAD — Phase 1\nBuilt for Starr Surveying Company\nVersion 1.0' }) },
       ],
     },

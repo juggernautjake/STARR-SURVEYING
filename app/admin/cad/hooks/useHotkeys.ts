@@ -651,6 +651,9 @@ export function dispatchDefaultAction(action: BindableAction): void {
     case 'view.shortcutHelp':
       window.dispatchEvent(new CustomEvent('cad:openShortcutHelp'));
       return;
+    case 'view.toolReference':
+      window.dispatchEvent(new CustomEvent('cad:openToolReference'));
+      return;
     case 'edit.sendToLayer':
       window.dispatchEvent(new CustomEvent('cad:openLayerTransfer'));
       return;
