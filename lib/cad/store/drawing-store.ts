@@ -8,6 +8,9 @@ import { DEFAULT_DRAWING_SETTINGS, DEFAULT_LAYER_DISPLAY_PREFERENCES } from '../
 // cad-trv-import-polish Slice 2 — seed every new drawing with
 // the default starting layers + their layer groups.
 import { getDefaultLayersRecord, getDefaultLayerOrder, DEFAULT_LAYER_GROUPS, isReservedDrawLayer } from '../styles/default-layers';
+// forge-apply-layer-standard — pure, strictly-additive merge of the native survey layer
+// standard into a drawing. The resolver decides what to add; this store appends it.
+import { resolveLayerStandardApplication } from '../styles/apply-layer-standard';
 import { DEFAULT_GLOBAL_STYLE_CONFIG } from '../styles/types';
 // cad-domain-audit Slice E — canonical predicates for layer
 // visibility / selectability. `getVisibleFeatures` and the new
@@ -269,6 +272,11 @@ interface DrawingStore {
   removeLayerState: (stateId: string) => void;
   setActiveLayer: (layerId: string) => void;
   reorderLayers: (layerOrder: string[]) => void;
+  /** forge — add the native survey layer standard's MISSING layers/groups to this drawing.
+   *  Strictly additive: never touches, recolours, reorders or drops a layer the drawing
+   *  already has; existing ids are skipped. Returns what was added and what was skipped so
+   *  the caller can report it. Undo captures it like any other document change. */
+  applySurveyLayerStandard: () => { addedLayerIds: string[]; skippedLayerIds: string[]; addedGroupIds: string[] };
 
   // Batch actions
   addFeatures: (features: Feature[]) => void;
@@ -539,6 +547,40 @@ export const useDrawingStore = create<DrawingStore>((set, get) => ({
         isDirty: true,
       };
     }),
+
+  applySurveyLayerStandard: () => {
+    const { document } = get();
+    const existingLayers = document.layerOrder.map((id) => document.layers[id]);
+    const existingGroups = document.layerGroupOrder.map((id) => document.layerGroups[id]);
+    const result = resolveLayerStandardApplication(existingLayers, existingGroups);
+
+    // Belt-and-braces additivity at the store level too: append only ids the document's
+    // Records don't already hold, so no existing layer/group can be overwritten or dropped —
+    // even one that somehow isn't in layerOrder. The resolver is already additive; this makes
+    // the store action incapable of destroying work regardless.
+    const newLayers = result.layers.filter((l) => !document.layers[l.id]);
+    const newGroups = result.groups.filter((g) => !document.layerGroups[g.id]);
+
+    if (newLayers.length > 0 || newGroups.length > 0) {
+      set((state) => ({
+        document: {
+          ...state.document,
+          layers: { ...state.document.layers, ...Object.fromEntries(newLayers.map((l) => [l.id, l])) },
+          layerGroups: { ...state.document.layerGroups, ...Object.fromEntries(newGroups.map((g) => [g.id, g])) },
+          layerOrder: [...state.document.layerOrder, ...newLayers.map((l) => l.id)],
+          layerGroupOrder: [...state.document.layerGroupOrder, ...newGroups.map((g) => g.id)],
+          modified: new Date().toISOString(),
+        },
+        isDirty: true,
+      }));
+    }
+
+    return {
+      addedLayerIds: newLayers.map((l) => l.id),
+      skippedLayerIds: result.skippedLayerIds,
+      addedGroupIds: newGroups.map((g) => g.id),
+    };
+  },
 
   removeLayer: (layerId) =>
     set((state) => {

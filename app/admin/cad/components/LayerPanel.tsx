@@ -387,6 +387,34 @@ export default function LayerPanel() {
     setNewLayerDefaults({ name: `Layer ${n}`, color: nextLayerColor() });
   }
 
+  // forge-apply-layer-standard — pull the native Starr survey layer standard into this
+  // drawing. The store action is strictly additive (it never overwrites, recolours or drops
+  // an existing layer), so it is safe to run on an import or an older sheet. A confirm sets
+  // expectations and a summary reports exactly what changed; Undo reverts it.
+  async function handleApplySurveyStandard() {
+    setPanelMenu(null);
+    const ok = await confirmAction({
+      title: 'Apply Starr survey layer standard',
+      message:
+        'Add Starr’s standard survey drafting layers (boundary, easements, topo, utilities, annotation, …) to this drawing?\n\nThis only ADDS the layers that are missing. Layers you already have keep their name, colour and order. You can Undo it.',
+      confirmLabel: 'Add missing layers',
+    });
+    if (!ok) return;
+    const { addedLayerIds, addedGroupIds, skippedLayerIds } = useDrawingStore.getState().applySurveyLayerStandard();
+    const added = addedLayerIds.length;
+    const skipped = skippedLayerIds.length;
+    void alertAction({
+      title: 'Starr CAD',
+      message:
+        added === 0
+          ? 'Every standard layer is already in this drawing — nothing was added.'
+          : `Added ${added} layer${added === 1 ? '' : 's'}` +
+            (addedGroupIds.length ? ` in ${addedGroupIds.length} new group${addedGroupIds.length === 1 ? '' : 's'}` : '') +
+            '.' +
+            (skipped ? ` ${skipped} standard layer${skipped === 1 ? ' was' : 's were'} already present and left unchanged.` : ''),
+    });
+  }
+
   function createLayerFromDialog(result: { name: string; color: string; description: string; pointIds: string[] }) {
     const id = generateId();
     const existingCount = doc.layerOrder.length;
@@ -1359,6 +1387,14 @@ export default function LayerPanel() {
         >
           <Plus size={12} />
           New Layer
+        </button>
+        <button
+          className="w-full flex items-center gap-1 text-gray-400 hover:text-white hover:bg-gray-700 rounded px-1 py-1 text-xs transition-colors duration-100"
+          onClick={handleApplySurveyStandard}
+          title="Add Starr’s standard survey drafting layers this drawing is missing (additive — won’t change existing layers)"
+        >
+          <Layers size={12} />
+          Apply survey standard
         </button>
         <button
           className="w-full flex items-center gap-1 text-gray-400 hover:text-orange-300 hover:bg-gray-700 rounded px-1 py-1 text-xs transition-colors duration-100"
