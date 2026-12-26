@@ -54,6 +54,10 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/thread-ingest",
+      "schedule": "*/30 * * * *"
+    },
+    {
       "path": "/api/cron/equipment-overdue-nag",
       "schedule": "0 0,3 * * 2-6"
     },
