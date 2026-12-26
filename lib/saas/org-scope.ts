@@ -239,6 +239,8 @@ export const ORG_SCOPED_TABLES: ReadonlySet<string> = new Set([
   'subscription_events',
   'subscriptions',
   'support_tickets',
+  'thread_events',
+  'threads',
   'time_log_events',
   'time_log_pay_decision_history',
   'time_log_pay_decisions',
